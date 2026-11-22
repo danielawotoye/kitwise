@@ -20,6 +20,8 @@ const HEAT_WATER_MULTIPLIER = 2;
 // Cats drink about 5 to 10 oz a day; we use 10.
 const DOG_OZ_PER_LB_DAY = 1;
 const CAT_OZ_PER_DAY = 10;
+// ASPCA: pack 7 to 10 days of food and water for each pet. We use the low end, even for a 3-day kit.
+const PET_MIN_DAYS = 7;
 const OZ_PER_GAL = 128;
 const LB_PER_GAL = 8.34;
 
@@ -32,8 +34,12 @@ const PAYCHECK_OPTIONS = [1, 2, 3, 4, 6];    // buying-plan splits
 const SETUP_STEPS = 4;
 const SEARCH_GAP_MS = 1100;                  // Nominatim: max 1 request per second
 
-// Calories per day by person type, for food planning (rough adult averages).
+// Calories per day by person type. Inside the ranges in USDA's Dietary Guidelines
+// (adult women 1,600-2,400, men 2,000-3,000, kids 2-12 roughly 1,000-2,000; less after 60).
 const CALORIES = { adults: 2000, older: 1800, kids: 1400 };
+// Estimates (no official source gives a number). Shown as estimates in the app.
+const DIAPERS_PER_BABY_DAY = 8;
+const BATTERIES_PER_PERSON_DAY = 1;
 
 const PEOPLE = {
   adults: { label: "Adults and teens", note: "13 and up" },
@@ -61,11 +67,55 @@ const THREATS = {
   earthquake:{ label: "Earthquakes",      match: /earthquake/i },
 };
 
+// "What to do now" steps, shown in the alert banner. Each NWS alert uses the FIRST
+// hazard whose pattern matches its name. Wording is ours; the advice is from the linked page.
+const HAZARD_STEPS = [
+  { id: "tornado", label: "Tornado", match: /tornado/i, url: "https://www.ready.gov/tornadoes", steps: [
+    "Go to a basement, safe room or small interior room on the lowest floor, away from windows.",
+    "Cover your head and neck with your arms, or with blankets or a mattress.",
+    "A car or a highway overpass is not a safe place to shelter." ] },
+  { id: "hurricane", label: "Hurricane", match: /hurricane|tropical storm|storm surge/i, url: "https://www.ready.gov/hurricanes", steps: [
+    "Leave right away if officials order an evacuation. Take your go-bag.",
+    "If you stay, shelter in an interior room away from windows and doors.",
+    "Run generators, grills and camp stoves only outdoors, at least 20 feet from windows and doors." ] },
+  { id: "flood", label: "Flooding", match: /flood/i, url: "https://www.ready.gov/floods", steps: [
+    "Never walk, swim or drive through floodwater. Six inches of moving water can knock you down.",
+    "Move to higher ground or a higher floor.",
+    "Evacuate if officials tell you to, and stay off bridges over fast-moving water." ] },
+  { id: "heat", label: "Extreme heat", match: /heat/i, url: "https://www.ready.gov/heat", steps: [
+    "Drink plenty of water, even if you're not thirsty.",
+    "Stay somewhere air-conditioned. Call 211 or your local emergency office to find a cooling center.",
+    "Never leave people or pets in a closed car." ] },
+  { id: "fire", label: "Wildfire and smoke", match: /red flag|fire|smoke|air quality/i, url: "https://www.ready.gov/wildfires", steps: [
+    "Leave immediately if authorities tell you to evacuate.",
+    "Keep smoke out: close windows and doors, and wear an N95 mask if you have one.",
+    "Check air quality at airnow.gov and keep your phone charged." ] },
+  { id: "winter", label: "Winter storm or cold", match: /winter|blizzard|ice storm|snow|wind chill|extreme cold|cold weather/i, url: "https://www.ready.gov/winter-weather", steps: [
+    "Stay off the roads if you can. If you get stuck in your car, stay inside it.",
+    "Limit time outside, dress in layers, and watch for signs of frostbite and hypothermia.",
+    "Run generators only outdoors, and never heat your home with a gas stove or oven." ] },
+  { id: "thunder", label: "Thunderstorm", match: /thunderstorm|lightning/i, url: "https://www.ready.gov/thunderstorms-lightning", steps: [
+    "When thunder roars, go indoors: into a building or a car with a roof.",
+    "Stay away from windows and doors.",
+    "Avoid running water and anything plugged into an outlet." ] },
+  { id: "wind", label: "High wind (power may go out)", match: /high wind|extreme wind/i, url: "https://www.ready.gov/power-outages", steps: [
+    "If the power goes out, keep the fridge and freezer closed. A fridge keeps food cold about 4 hours, a full freezer about 48.",
+    "Use generators only outdoors, away from windows. Never heat your home with a gas stove or oven.",
+    "Unplug appliances and electronics so a power surge doesn't damage them." ] },
+  { id: "quake", label: "Earthquake", match: /earthquake/i, url: "https://www.ready.gov/earthquakes", steps: [
+    "Drop to your hands and knees, cover your head and neck, and hold on until the shaking stops.",
+    "If you're inside, stay inside. Don't run outside or stand in a doorway.",
+    "Expect aftershocks. Drop, cover and hold on again." ] },
+];
+
 const SOURCES = {
   ready:    { label: "Ready.gov",     url: "https://www.ready.gov/kit" },
   water:    { label: "Ready.gov",     url: "https://www.ready.gov/water" },
   redcross: { label: "Red Cross",     url: "https://www.redcross.org/get-help/how-to-prepare-for-emergencies/survival-kit-supplies.html" },
   pets:     { label: "vet guideline", url: "https://web4.lifelearn.com/?p=1837" },
+  aspca:    { label: "ASPCA",         url: "https://www.aspca.org/pet-care/general-pet-care/disaster-preparedness" },
+  usda:     { label: "USDA calorie guide", url: "https://www.fda.gov/media/112972/download" },
+  cdcbaby:  { label: "CDC",           url: "https://www.cdc.gov/nutrition/emergencies-infant-feeding/checklist.html" },
 };
 
 // Default prices per pack. Rough big-box-store estimates; users can edit them.
@@ -151,9 +201,11 @@ function fmtTime(iso) {
   return d.toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
 }
 
+// src can be one key ("ready") or a list (["redcross", "usda"]).
 function sourceLink(key) {
-  const s = SOURCES[key];
-  return s ? ` <a href="${s.url}" target="_blank" rel="noopener">${s.label}</a>` : "";
+  const keys = Array.isArray(key) ? key : [key];
+  return keys.map((k) => SOURCES[k]).filter(Boolean)
+    .map((s) => ` <a href="${s.url}" target="_blank" rel="noopener">${s.label}</a>`).join(" ·");
 }
 
 /* ================= 3. APIs ================= */
@@ -264,16 +316,17 @@ function computeKit() {
   const heatX = has("heat") ? HEAT_WATER_MULTIPLIER : 1;
   const humanGal = humans * WATER_GAL_PER_PERSON_DAY * heatX * days;
   const petOzDay = state.pets.dogS * PETS.dogS.lb + state.pets.dogM * PETS.dogM.lb + state.pets.dogL * PETS.dogL.lb;
-  const petGal = ((petOzDay * DOG_OZ_PER_LB_DAY + cats * CAT_OZ_PER_DAY) / OZ_PER_GAL) * days;
+  const petDays = Math.max(days, PET_MIN_DAYS);
+  const petGal = ((petOzDay * DOG_OZ_PER_LB_DAY + cats * CAT_OZ_PER_DAY) / OZ_PER_GAL) * petDays;
   const waterGal = humanGal + petGal;
   const per = isBag ? 3.17 : 2.5; // 24 × 16.9 oz bottles = 3.17 gal
   let waterMath = `${humans} ${humans === 1 ? "person" : "people"} × 1 gal × ${days} days${heatX > 1 ? " × 2 for heat" : ""} = ${round1(humanGal)} gal`;
-  if (petGal > 0) waterMath += `, plus ${round1(petGal)} gal for pets (dogs ~1 oz per lb a day, cats ~10 oz)`;
+  if (petGal > 0) waterMath += `, plus ${round1(petGal)} gal for pets (dogs ~1 oz per lb a day, cats ~10 oz, for ${petDays} days: the ASPCA says pack at least a week for pets)`;
   waterMath += `. Total ${round1(waterGal)} gal ÷ ${per} gal per ${isBag ? "case" : "jug"}, rounded up.`;
   add({
     id: "water", cat: "Water and food", priority: -1, price: isBag ? "waterBag" : "water",
     name: "Water", need: waterGal, per, unit: isBag ? "case of 24 bottles" : "2.5-gallon jug",
-    why: `One gallon per person per day, for drinking and keeping clean.${heatX > 1 ? " Doubled for heat." : ""}`, src: "redcross",
+    why: `One gallon per person per day, for drinking and keeping clean.${heatX > 1 ? " Doubled for heat." : ""}${petGal > 0 ? ` Pets get ${petDays} days of water.` : ""}`, src: petGal > 0 ? ["redcross", "aspca"] : "redcross",
     math: waterMath, flag: heatX > 1 && fromAlert.heat ? "alert" : "",
     extra: isBag ? `That's about ${Math.round(waterGal * LB_PER_GAL)} lb of water. Split it across bags if it's too heavy to carry.` : "",
   });
@@ -294,8 +347,8 @@ function computeKit() {
       add({
         id, cat: "Water and food", priority: 1, price: id, name, need: units, per: packSize, unit,
         why: id === "pb" ? "Lots of calories, no cooking. Swap for a nut-free spread if anyone's allergic." : "Food you can eat without cooking, since power or gas may be out.",
-        src: "redcross",
-        math: `${calDay.toLocaleString()} calories a day × ${days} days = ${calTotal.toLocaleString()}. ${Math.round(share * 100)}% from this = ${Math.round(calTotal * share).toLocaleString()} ÷ ${cal} per ${id === "cans" ? "can" : id === "bars" ? "bar" : id === "pb" ? "jar" : "bag"} = ${units}${packSize > 1 ? `, sold in ${packSize}s` : ""}.`,
+        src: ["redcross", "usda"],
+        math: `${calDay.toLocaleString()} calories a day (USDA ranges) × ${days} days = ${calTotal.toLocaleString()}. ${Math.round(share * 100)}% from this = ${Math.round(calTotal * share).toLocaleString()} ÷ ${cal} per ${id === "cans" ? "can" : id === "bars" ? "bar" : id === "pb" ? "jar" : "bag"} = ${units}${packSize > 1 ? `, sold in ${packSize}s` : ""}. The split between foods is our estimate.`,
       });
     });
     if (!isBag) add({ id: "opener", cat: "Water and food", priority: 2, price: "opener", name: "Manual can opener", need: 1, per: 1, unit: "opener", why: "For the canned food when the power's out.", src: "ready" });
@@ -304,15 +357,17 @@ function computeKit() {
   /* --- Babies and pets --- */
   if (P.babies > 0) {
     add({ id: "formula", cat: "Babies and pets", priority: 1, price: "formula", name: "Formula and bottles", need: days * P.babies, per: 1, unit: "day's supply",
-      buy: `${days} days of your baby's usual formula${P.babies > 1 ? ", for each baby" : ""}`, why: "Stores may be closed or out of stock. Price is a rough per-day estimate.", src: "ready" });
-    const diapers = 8 * days * P.babies;
+      buy: `${days} days of your baby's usual formula${P.babies > 1 ? ", for each baby" : ""}`, why: "Stores may be closed or out of stock. Ready-to-feed formula needs no water. Price is a rough per-day estimate.", src: ["ready", "cdcbaby"] });
+    const diapers = DIAPERS_PER_BABY_DAY * days * P.babies;
     add({ id: "diapers", cat: "Babies and pets", priority: 1, price: "diapers", name: "Diapers", need: diapers, per: 40, unit: "pack of 40",
-      why: "Plus wipes and rash cream.", src: "ready", math: `About 8 a day × ${days} days × ${P.babies} = ${diapers}, sold in 40s.` });
+      why: "Plus wipes and rash cream.", src: ["ready", "cdcbaby"], est: true,
+      math: `About ${DIAPERS_PER_BABY_DAY} a day × ${days} days × ${P.babies} = ${diapers}, sold in 40s.` });
   }
   if (dogs + cats > 0) {
     const pets = dogs + cats;
-    add({ id: "petfood", cat: "Babies and pets", priority: 1, price: "petfood", name: "Pet food", need: days * pets, per: 1, unit: "pet-day",
-      buy: `${days} days of their usual food for ${plural(pets, "pet")}`, why: "Their water is already counted in the water line. Price is a rough per-day estimate.", src: "ready" });
+    add({ id: "petfood", cat: "Babies and pets", priority: 1, price: "petfood", name: "Pet food", need: petDays * pets, per: 1, unit: "pet-day",
+      buy: `${petDays} days of their usual food for ${plural(pets, "pet")}`,
+      why: `The ASPCA says pack 7 to 10 days for pets, so this covers ${petDays} even if your kit is shorter. Their water is in the water line. Price is a rough per-day estimate.`, src: "aspca" });
     if (isBag) add({ id: "leash", cat: "Babies and pets", priority: 2, price: "leash", name: "Leash or carrier", need: pets, per: 1, unit: "each",
       why: "Shelters and hotels usually need pets leashed or crated.", src: null });
   }
@@ -322,9 +377,9 @@ function computeKit() {
     add({ id: "flashlight", cat: "Light and power", priority: 2, price: "flashlight", name: "Flashlights", need: nonBaby, per: 2, unit: "2-pack",
       why: "One per person, so nobody's stuck in the dark.", src: "ready", math: `1 each × ${nonBaby} = ${nonBaby}, sold in pairs.` });
     const battX = has("outage") ? 2 : 1;
-    const batts = nonBaby * days * battX;
+    const batts = BATTERIES_PER_PERSON_DAY * nonBaby * days * battX;
     add({ id: "batteries", cat: "Light and power", priority: 2, price: "batteries", name: "AA batteries", need: batts, per: 24, unit: "24-pack",
-      why: `Spares for flashlights and the radio.${battX > 1 ? " Doubled for power outages." : ""}`, src: "ready",
+      why: `Spares for flashlights and the radio.${battX > 1 ? " Doubled for power outages." : ""}`, src: "ready", est: true,
       math: `1 a day × ${nonBaby} ${nonBaby === 1 ? "person" : "people"} × ${days} days${battX > 1 ? " × 2" : ""} = ${batts}, sold in 24s.` });
   }
   add({ id: "radio", cat: "Light and power", priority: 2, price: "radio", name: "Hand-crank NOAA weather radio", need: 1, per: 1, unit: "radio",
@@ -341,7 +396,7 @@ function computeKit() {
     why: "Pain reliever, anti-diarrhea medicine, antacids.", src: "ready" });
   if (nonBaby > 0) {
     const maskX = has("wildfire") ? days : 2;
-    add({ id: "masks", cat: "First aid and health", priority: has("wildfire") ? threatPriority("wildfire") : 3, price: "masks", name: "N95 masks", need: nonBaby * maskX, per: 10, unit: "10-pack",
+    add({ id: "masks", est: true, cat: "First aid and health", priority: has("wildfire") ? threatPriority("wildfire") : 3, price: "masks", name: "N95 masks", need: nonBaby * maskX, per: 10, unit: "10-pack",
       why: has("wildfire") ? `One per person per day for smoke. ${threatNote("wildfire")}` : "Filters dust and smoke. Two each.", src: "ready",
       flag: fromAlert.wildfire ? "alert" : "", math: `${nonBaby} × ${maskX} = ${nonBaby * maskX}, sold in 10s.` });
   }
@@ -353,9 +408,9 @@ function computeKit() {
     why: "To turn off gas or water if officials tell you to.", src: "ready" });
   if (!isBag) add({ id: "sheeting", cat: "Tools and sanitation", priority: 4, price: "sheeting", name: "Plastic sheeting and duct tape", need: 1, per: 1, unit: "set",
     why: "To seal a room if you're told to shelter in place.", src: "ready" });
-  add({ id: "wipes", cat: "Tools and sanitation", priority: 3, price: "wipes", name: "Wet wipes", need: humans * days, per: 10, unit: "pack (about 10 person-days)",
+  add({ id: "wipes", est: true, cat: "Tools and sanitation", priority: 3, price: "wipes", name: "Wet wipes", need: humans * days, per: 10, unit: "pack (about 10 person-days)",
     why: "For staying clean if water is short.", src: "ready", math: `${humans} × ${days} days = ${humans * days} person-days, about 10 per pack.` });
-  add({ id: "bags", cat: "Tools and sanitation", priority: 4, price: "bags", name: "Garbage bags with ties", need: Math.max(1, humans) * days, per: 30, unit: "box of 30",
+  add({ id: "bags", est: true, cat: "Tools and sanitation", priority: 4, price: "bags", name: "Garbage bags with ties", need: Math.max(1, humans) * days, per: 30, unit: "box of 30",
     why: "For trash and sanitation.", src: "ready" });
   add({ id: "blankets", cat: "Tools and sanitation", priority: 3, price: "blankets", name: "Emergency blankets", need: Math.max(1, humans), per: 4, unit: "4-pack",
     why: "Foil blankets that hold in body heat. One each.", src: "redcross" });
@@ -368,7 +423,7 @@ function computeKit() {
   /* --- For your area (threat-specific) --- */
   const A = "For your area";
   if (has("winter")) {
-    add({ id: "warmers", cat: A, priority: threatPriority("winter"), price: "warmers", name: "Hand warmers", need: Math.max(1, nonBaby) * days, per: 10, unit: "10-pack",
+    add({ id: "warmers", est: true, cat: A, priority: threatPriority("winter"), price: "warmers", name: "Hand warmers", need: Math.max(1, nonBaby) * days, per: 10, unit: "10-pack",
       why: `One per person per day. ${threatNote("winter")}`, flag: fromAlert.winter ? "alert" : "", src: null });
     if (!isBag) add({ id: "icemelt", cat: A, priority: threatPriority("winter"), price: "icemelt", name: "Ice melt", need: 1, per: 1, unit: "bag", why: threatNote("winter"), flag: fromAlert.winter ? "alert" : "", src: null });
     add({ id: "layers", cat: A, priority: threatPriority("winter"), reminder: true, name: "Extra layers", buy: "Hats, gloves and a warm blanket for everyone", why: threatNote("winter"), flag: fromAlert.winter ? "alert" : "", src: null });
@@ -379,7 +434,7 @@ function computeKit() {
     add({ id: "gas", cat: A, priority: threatPriority("hurricane"), reminder: true, name: "Full gas tank", buy: "Fill up when a storm is forecast", why: "Gas stations close or run out before landfall.", flag: fromAlert.hurricane ? "alert" : "", src: null });
   }
   if (has("heat")) {
-    add({ id: "electrolytes", cat: A, priority: threatPriority("heat"), price: "electrolytes", name: "Electrolyte packets", need: Math.max(1, nonBaby) * days, per: 16, unit: "16-pack",
+    add({ id: "electrolytes", est: true, cat: A, priority: threatPriority("heat"), price: "electrolytes", name: "Electrolyte packets", need: Math.max(1, nonBaby) * days, per: 16, unit: "16-pack",
       why: `One per person per day. ${threatNote("heat")}`, flag: fromAlert.heat ? "alert" : "", src: null });
     add({ id: "fan", cat: A, priority: threatPriority("heat"), price: "fan", name: "Battery-powered fan", need: Math.max(1, humans), per: 2, unit: "fan (for 2 people)", why: threatNote("heat"), flag: fromAlert.heat ? "alert" : "", src: null });
     add({ id: "cooling", cat: A, priority: threatPriority("heat"), reminder: true, name: "Nearest cooling center", buy: "Look it up before you need it", why: "Your city or county lists them during heat waves.", flag: fromAlert.heat ? "alert" : "", src: null });
@@ -548,9 +603,34 @@ function alertBanner(r) {
         <div class="alert-event">${esc(a.event)}</div>
         <div class="alert-meta">${a.ends ? `Until ${esc(fmtTime(a.ends))}. ` : ""}${esc(a.sender)}</div>
       </li>`).join("")}</ul>
+    ${hazardSteps(items)}
     ${added.length ? `<p class="banner-added">Your kit now includes extra supplies for ${added.join(" and ")}.${r.name !== "list" ? ` <a href="#/list">See them</a>` : ""}</p>` : ""}
     <p class="alert-meta">${alertMeta()}</p>
   </div>`;
+}
+
+// Which hazards the active alerts point to (each alert -> first matching hazard),
+// and whether any of them is a Warning (act now) or only a Watch/Advisory (get ready).
+function activeHazards(items) {
+  const out = new Map();
+  items.forEach((a) => {
+    const h = HAZARD_STEPS.find((x) => x.match.test(a.event));
+    if (!h) return;
+    const warn = alertLevel(a.event) === "warn";
+    out.set(h.id, { h, warn: warn || (out.get(h.id) || {}).warn || false });
+  });
+  return [...out.values()].sort((a, b) => b.warn - a.warn); // warnings first
+}
+
+// <details> is a built-in show/hide box: no JavaScript needed to open or close it.
+// Open for warnings, closed for watches and advisories.
+function hazardSteps(items) {
+  return activeHazards(items).map(({ h, warn }) => `
+    <details class="steps ${warn ? "now" : ""}" ${warn ? "open" : ""}>
+      <summary>${warn ? "Do this now" : "If it hits"}: ${esc(h.label)}</summary>
+      <ol>${h.steps.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
+      <p class="steps-src">From <a href="${h.url}" target="_blank" rel="noopener">Ready.gov</a>. Always follow local officials.</p>
+    </details>`).join("");
 }
 
 // No alerts: one quiet line on the answer screen, nothing anywhere else.
@@ -688,6 +768,7 @@ function itemRow(l) {
       <div class="item-name">${esc(l.name)}${l.flag === "alert" ? `<span class="item-flag">Alert</span>` : ""}</div>
       <div class="item-buy">${esc(buy)}</div>
       <div class="item-why">${esc(l.why)}${l.extra ? " " + esc(l.extra) : ""}${sourceLink(l.src)}</div>
+      ${l.est ? `<div class="item-est">Amount is our estimate. No official source gives a number.</div>` : ""}
       ${state.showMath && l.math ? `<span class="item-math">${esc(l.math)}</span>` : ""}
     </div>
     <div class="item-cost">${cost}</div>
@@ -804,7 +885,15 @@ function screenAbout() {
     ${back(state.setupDone ? "#/home" : "#/setup/1")}
     <h1 tabindex="-1">About and sources</h1>
     <p class="lede">Ready is a planning tool, not official guidance. In an emergency, follow instructions from local officials.</p>
-    <p>Quantities follow <a href="${SOURCES.ready.url}" target="_blank" rel="noopener">Ready.gov</a> and <a href="${SOURCES.redcross.url}" target="_blank" rel="noopener">Red Cross</a> guidance where they give numbers: one gallon of water per person per day, a 7-day supply of prescriptions, and up to 2 weeks for a home kit. Some amounts (calories, food mix, diapers, batteries, hand warmers, electrolytes) and all prices are rough estimates. Prices you can edit.</p>
+    <h2 class="about-h">Where the numbers come from</h2>
+    <ul class="about-list">
+      <li>Water: one gallon per person per day, doubled in extreme heat. <a href="${SOURCES.ready.url}" target="_blank" rel="noopener">Ready.gov</a>, <a href="${SOURCES.redcross.url}" target="_blank" rel="noopener">Red Cross</a>.</li>
+      <li>Home kit up to 2 weeks, go-bag 3 days, 7 days of prescriptions. <a href="${SOURCES.redcross.url}" target="_blank" rel="noopener">Red Cross</a>.</li>
+      <li>Calories per person: inside the ranges in USDA's Dietary Guidelines. <a href="${SOURCES.usda.url}" target="_blank" rel="noopener">USDA calorie guide</a>.</li>
+      <li>Pets: at least 7 days of food and water. <a href="${SOURCES.aspca.url}" target="_blank" rel="noopener">ASPCA</a>. Daily pet water: a <a href="${SOURCES.pets.url}" target="_blank" rel="noopener">vet guideline</a>.</li>
+      <li>"What to do now" steps during alerts: Ready.gov's page for each hazard.</li>
+    </ul>
+    <p><strong>Estimates:</strong> the split between foods, diapers per day, batteries, masks, wipes, trash bags, hand warmers and electrolytes. No official source gives a number for these, so they're marked in your list. All prices are rough, and you can edit them.</p>
     <p>Weather alerts come from the <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> and cover the US only. Place search uses <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener">Nominatim</a>, data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
     <p>Your plan is saved on this device only. There are no accounts.</p>
   </section>`;

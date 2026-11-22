@@ -4,7 +4,7 @@
    are never cached here; the app saves the last alerts itself and labels
    them with the time they were checked. */
 
-const CACHE = "ready-v2"; // bump this (ready-v3, ...) if you ever need to wipe old caches
+const CACHE = "ready-v3"; // bump this (ready-v4, ...) when files change
 
 const CORE = [
   "./",
@@ -48,7 +48,7 @@ self.addEventListener("fetch", (event) => {
         return res;
       })
       .catch(() =>
-        caches.match(req).then((hit) => {
+        caches.match(req, { ignoreSearch: true }).then((hit) => {
           if (hit) return hit;
           if (req.mode === "navigate") return caches.match("./index.html");
           return Response.error();

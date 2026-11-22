@@ -442,3 +442,28 @@ input[type="text"], input[type="number"], input[type="date"] {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* ---------- v2.1: "What to do now" steps + estimate notes ---------- */
+.steps {
+  margin: 10px 0 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 0 12px;
+}
+.steps summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 10px 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.steps.now summary { color: var(--warn); }
+.steps ol { margin: 0 0 6px; padding-left: 20px; }
+.steps li { padding: 3px 0; }
+.steps-src { margin: 0 0 10px; font-size: 13px; color: var(--ink-soft); }
+.item-est { font-size: 13px; color: var(--ink-soft); font-style: italic; margin-top: 2px; }
+.about-h { font-size: 18px; margin: 18px 0 6px; }
+.about-list { padding-left: 20px; margin: 0 0 12px; }
+.about-list li { padding: 3px 0; }

@@ -198,7 +198,7 @@ async function axeCheck(page, label) {
       await page.click("a.row-card:has-text('Water and food')");
       await page.waitForURL(/#\/cat\/water/); await page.waitForTimeout(150);
       ok(`[${scheme}] disclosure without tag says prices are estimates, no commission claim`,
-        (await txt(page, ".disclosure")) === "Prices here are Ready's rough estimates, not store prices.");
+        (await txt(page, ".disclosure")) === "Prices here are Kitwise's rough estimates, not store prices.");
       const waterHref = await page.locator(".item:has-text('2.5-gallon jug') a.shop").getAttribute("href");
       ok(`[${scheme}] water has an Amazon search link, untagged`, waterHref.startsWith("https://www.amazon.com/s?k=") && !waterHref.includes("tag="), waterHref);
       ok(`[${scheme}] untagged link is not marked sponsored`, (await page.locator(".item:has-text('2.5-gallon jug') a.shop").getAttribute("rel")) === "noopener");
@@ -225,7 +225,7 @@ async function axeCheck(page, label) {
       await page.click("button[data-action=copy]");
       await page.waitForTimeout(150);
       const copied = await page.evaluate(() => navigator.clipboard.readText());
-      ok(`[${scheme}] copied shopping list has no Amazon links`, copied.startsWith("Ready kit shopping list") && !/amazon/i.test(copied));
+      ok(`[${scheme}] copied shopping list has no Amazon links`, copied.startsWith("Kitwise shopping list") && !/amazon/i.test(copied));
 
       // Print: every category shows, shop links and controls hide
       await page.emulateMedia({ media: "print" });
@@ -422,7 +422,7 @@ async function axeCheck(page, label) {
     await page.reload();
     await page.waitForSelector(".banner");
     await page.waitForTimeout(400);
-    ok("service worker cache is ready-v5", (await page.evaluate(async () => (await caches.keys()).join(","))) === "ready-v5");
+    ok("service worker cache is ready-v6", (await page.evaluate(async () => (await caches.keys()).join(","))) === "ready-v6");
     await ctx.setOffline(true);
     await page.reload();
     await page.waitForSelector(".answer", { timeout: 8000 });

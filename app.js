@@ -1,5 +1,5 @@
 /* ============================================================
-   Ready: emergency kit planner
+   Kitwise: emergency kit planner
    ------------------------------------------------------------
    0. MONEY + SITE - affiliate tag, analytics code, site address.
                      Fill these in after you sign up (see README).
@@ -667,7 +667,8 @@ const ICONS = {
   bag: '<path d="M7 8V6a5 5 0 0 1 10 0v2"/><rect x="4" y="8" width="16" height="13" rx="3"/><path d="M9 13h6"/>',
 };
 const icon = (name, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name] || ""}</svg>`;
-const brandMark = () => `<span class="brand-mark" aria-hidden="true">${icon("check", "brand-check")}</span>`;
+// Kitwise logo: a home with a water drop (water first, safe at home).
+const brandMark = () => `<span class="brand-mark" aria-hidden="true"><svg class="brand-logo" viewBox="24 30 152 142"><path class="bl-house" d="M38 98L100 44l62 54M56 90v68h88V90"/><path class="bl-drop" d="M100 92s20 22 20 37a20 20 0 0 1-40 0c0-15 20-37 20-37z"/></svg></span>`;
 
 /* ---------- small pieces ---------- */
 
@@ -821,8 +822,8 @@ function homeAlert() {
 /* ---------- intro: three slides on first launch ---------- */
 
 const INTRO = [
-  { art: "shelf", title: "Know exactly what to get", text: "Tell Ready who's at home. It works out the water, food and gear, in real store pack sizes." },
-  { art: "wallet", title: "Spread the cost", text: "No need to spend $300 at once. Ready splits it over your paychecks, most urgent things first." },
+  { art: "shelf", title: "Know exactly what to get", text: "Tell Kitwise who's at home. It works out the water, food and gear, in real store pack sizes." },
+  { art: "wallet", title: "Spread the cost", text: "No need to spend $300 at once. Kitwise splits it over your paychecks, most urgent things first." },
   { art: "storm", title: "Ready when weather turns", text: "Live National Weather Service alerts add what you'd need and tell you what to do." },
 ];
 
@@ -854,7 +855,7 @@ function screenIntro(n) {
   const i = Math.min(INTRO_STEPS, n) - 1;
   const s = INTRO[i];
   return `<section class="intro">
-    <div class="intro-top"><span class="brand-mini light">${brandMark()} Ready</span>
+    <div class="intro-top"><span class="brand-mini light">${brandMark()} Kitwise</span>
       <button type="button" class="link-btn light" data-action="intro-done">Skip</button></div>
     ${art(s.art)}
     <h1 tabindex="-1">${s.title}</h1>
@@ -889,7 +890,7 @@ function screenSetup(n) {
   const Q = {
     1: ["Who's in your household?", "Adults, kids and babies each need different things."],
     2: ["Any pets?", "Their water and food get added to your kit."],
-    3: ["Where do you live?", "Ready checks the National Weather Service for alerts there and adds what you'd need. You can skip this."],
+    3: ["Where do you live?", "Kitwise checks the National Weather Service for alerts there and adds what you'd need. You can skip this."],
     4: ["What kind of kit?", "You can change this any time."],
   }[n];
   const body = {
@@ -952,7 +953,7 @@ function screenHome(kit) {
   }).join("");
   return `<section class="screen home">
     <div class="home-top">
-      <span class="brand-mini">${brandMark()} Ready</span>
+      <span class="brand-mini">${brandMark()} Kitwise</span>
       <a class="place-pill" href="#/alerts">${icon("pin")}<span>${state.location ? esc(state.location.label) : "Add your place"}</span></a>
     </div>
     <h1 class="hello" tabindex="-1">Hello!<span>Let's get your ${state.kit === "bag" ? "go-bag" : "home kit"} ready.</span></h1>
@@ -1029,7 +1030,7 @@ function screenList(kit) {
 function printSheet(kit) {
   const secs = activeSections(kit);
   return `<div class="print-only print-sheet">
-    <p><strong>Ready kit checklist</strong>: ${kindLabel().toLowerCase()}, ${daysLabel(kit.days)}, for ${esc(describeHousehold())}.</p>
+    <p><strong>Kitwise checklist</strong>: ${kindLabel().toLowerCase()}, ${daysLabel(kit.days)}, for ${esc(describeHousehold())}.</p>
     <p>Printed ${new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}. Make your own at ${SITE_URL}</p>
     ${secs.map((sec) => `<h2>${sec.cat}</h2><ul>${kit.lines.filter((l) => l.cat === sec.cat).map((l) => `
       <li><span class="box">${state.have[l.id] ? "✓" : ""}</span><strong>${esc(l.name)}</strong>: ${esc(buyText(l))}${l.reminder ? "" : ` (${roundMoney(l.cost)})`}</li>`).join("")}</ul>`).join("")}
@@ -1072,8 +1073,8 @@ function screenCat(kit, slug) {
   return `<section class="screen cat-page">
     ${pageHead({ title: sec.cat, sub: st.left ? `${st.left} of ${st.total} left · about ${roundMoney(st.cost)}` : "All set", back: "#/list", tone: sec.slug, ico: sec.icon })}
     ${hasLinks || !affiliateOn() ? `<p class="disclosure">${affiliateOn()
-      ? `<strong>How Ready stays free:</strong> if you buy through a "Find on Amazon" link, Ready earns a small commission at no extra cost to you. As an Amazon Associate I earn from qualifying purchases. Prices here are Ready's rough estimates, not store prices.`
-      : `Prices here are Ready's rough estimates, not store prices.`}</p>` : ""}
+      ? `<strong>How Kitwise stays free:</strong> if you buy through a "Find on Amazon" link, Kitwise earns a small commission at no extra cost to you. As an Amazon Associate I earn from qualifying purchases. Prices here are Kitwise's rough estimates, not store prices.`
+      : `Prices here are Kitwise's rough estimates, not store prices.`}</p>` : ""}
     <div class="toolbar">
       <label class="toggle"><input type="checkbox" id="showMath" ${state.showMath ? "checked" : ""}> Show the math</label>
       <label class="toggle"><input type="checkbox" id="editPrices" ${state.editPrices ? "checked" : ""}> Edit prices</label>
@@ -1194,7 +1195,7 @@ function screenMore() {
 
 function screenUpkeep() {
   return `<section class="screen">
-    ${pageHead({ title: "Keep it fresh", sub: "A kit only helps if it still works. Put in when you last checked each part and Ready tells you when it's due.", back: "#/more" })}
+    ${pageHead({ title: "Keep it fresh", sub: "A kit only helps if it still works. Put in when you last checked each part and Kitwise tells you when it's due.", back: "#/more" })}
     ${UPKEEP.map((u) => {
       const s = upkeepStatus(u);
       return `<div class="card upkeep-row">
@@ -1247,8 +1248,8 @@ function screenTune() {
 
 function installHelp() {
   if (isStandalone()) return `<p>You're using the installed app.</p>`;
-  if (installPrompt) return `<p><button type="button" class="btn" data-action="install">Install Ready</button></p>`;
-  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) return `<p>On iPhone or iPad: open Ready in Safari, tap the Share button, then <strong>Add to Home Screen</strong>.</p>`;
+  if (installPrompt) return `<p><button type="button" class="btn" data-action="install">Install Kitwise</button></p>`;
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) return `<p>On iPhone or iPad: open Kitwise in Safari, tap the Share button, then <strong>Add to Home Screen</strong>.</p>`;
   return `<p>In your browser's menu, choose <strong>Install app</strong> or <strong>Add to Home screen</strong>. On iPhone, use Safari's Share button, then Add to Home Screen.</p>`;
 }
 
@@ -1256,7 +1257,7 @@ function screenAbout() {
   return `<section class="screen about">
     ${pageHead({ title: "About and sources", back: state.setupDone ? "#/more" : "#/setup/1" })}
     <div class="card">
-      <p>Ready is a planning tool, not official guidance. In an emergency, follow instructions from local officials.</p>
+      <p>Kitwise is a planning tool, not official guidance. In an emergency, follow instructions from local officials.</p>
     </div>
     <div class="card">
       <h2>Where the numbers come from</h2>
@@ -1273,17 +1274,17 @@ function screenAbout() {
     <div class="card">
       <h2>Install it like an app</h2>
       ${installHelp()}
-      <p>Once installed, Ready opens without a connection and shows the last weather alerts it saw, with the time it checked.</p>
+      <p>Once installed, Kitwise opens without a connection and shows the last weather alerts it saw, with the time it checked.</p>
     </div>
     <div class="card">
       <h2>Money and privacy</h2>
       <p>${affiliateOn()
-        ? `Ready is free. Some list items have "Find on Amazon" links. If you buy through one, Ready earns a small commission at no extra cost to you. As an Amazon Associate I earn from qualifying purchases. What goes in your kit comes from the sources above, never from what pays.`
-        : `Ready is free. What goes in your kit comes from the sources above.`}</p>
+        ? `Kitwise is free. Some list items have "Find on Amazon" links. If you buy through one, Kitwise earns a small commission at no extra cost to you. As an Amazon Associate I earn from qualifying purchases. What goes in your kit comes from the sources above, never from what pays.`
+        : `Kitwise is free. What goes in your kit comes from the sources above.`}</p>
       <p>Your plan is saved on this device only. There are no accounts. Share links carry your household (how many people and pets, kit type, days), never your place.${isSet(GOATCOUNTER_CODE)
-        ? ` Ready counts anonymous visits and button taps with <a href="https://www.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>: no cookies and nothing that identifies you.`
-        : ` Ready doesn't track you.`}</p>
-      <p>Ready is an independent student project. It is not affiliated with FEMA, Ready.gov or the American Red Cross.</p>
+        ? ` Kitwise counts anonymous visits and button taps with <a href="https://www.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>: no cookies and nothing that identifies you.`
+        : ` Kitwise doesn't track you.`}</p>
+      <p>Kitwise is an independent student project. It is not affiliated with FEMA, Ready.gov or the American Red Cross.</p>
     </div>
   </section>`;
 }
@@ -1304,7 +1305,7 @@ function screenShared(code) {
   });
   const items = v.kit.lines.filter((l) => !l.reminder);
   return `<section class="screen solo">
-    <div class="home-top"><span class="brand-mini">${brandMark()} Ready</span></div>
+    <div class="home-top"><span class="brand-mini">${brandMark()} Kitwise</span></div>
     <h1 class="hello" tabindex="-1">A kit someone shared with you</h1>
     <div class="answer-card">
       <p class="answer-for">${shared.kit === "bag" ? "Go-bag" : "Home kit"}, ${daysLabel(v.kit.days)}, for ${esc(v.who)}</p>
@@ -1469,7 +1470,7 @@ function useGps() {
 // (Web Share API) when there is one, otherwise copies the link.
 async function shareKit() {
   const link = shareLink();
-  const text = `Our emergency kit plan from Ready: ${plainText(headline(computeKit()))}`;
+  const text = `Our emergency kit plan from Kitwise: ${plainText(headline(computeKit()))}`;
   track("share", "tap");
   if (navigator.share) {
     try {
@@ -1506,7 +1507,7 @@ async function installApp() {
 function copyList(btn) {
   const kit = computeKit();
   const rows = kit.lines.filter((l) => !state.have[l.id]).map((l) => `- ${l.name}: ${(l.buy || `${l.packs} × ${l.unit}`)}${l.reminder ? "" : ` (${roundMoney(l.cost)})`}`);
-  const text = `Ready kit shopping list\n${rows.join("\n")}\nTotal: ${roundMoney(kit.totals.cost)}`;
+  const text = `Kitwise shopping list\n${rows.join("\n")}\nTotal: ${roundMoney(kit.totals.cost)}`;
   const label = btn.innerHTML;
   const done = () => { btn.textContent = "Copied"; setTimeout(() => { if (btn.isConnected) btn.innerHTML = label; }, 1500); };
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => window.prompt("Copy this:", text));

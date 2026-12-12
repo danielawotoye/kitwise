@@ -1,17 +1,17 @@
-/* Ready service worker
-   FOR: opening Ready with no connection.
+/* Kitwise service worker
+   FOR: opening Kitwise with no connection.
    Network-first for the app's own files: online you always get the newest version,
-   offline it loads the saved copy. Only Ready's own files and its fonts are cached.
+   offline it loads the saved copy. Only Kitwise's own files and its fonts are cached.
    Weather alerts, place search, Amazon and analytics always go straight to the network;
    the app saves the last alerts itself and labels them with the time they were checked. */
 
-const CACHE = "ready-v5"; // bump this (ready-v6, ...) every deploy, along with ?v= in index.html
+const CACHE = "ready-v6"; // bump this (ready-v7, ...) every deploy, along with ?v= in index.html
 
 const CORE = [
   "./",
   "./index.html",
-  "./style.css?v=5",
-  "./app.js?v=5",
+  "./style.css?v=6",
+  "./app.js?v=6",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",

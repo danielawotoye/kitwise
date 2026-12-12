@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Ready: emergency kit planner",
-  "short_name": "Ready",
+  "name": "Kitwise: emergency kit planner",
+  "short_name": "Kitwise",
   "description": "See exactly how much water, food and gear your household needs, adjusted for live weather alerts.",
   "lang": "en-US",
   "start_url": "./",

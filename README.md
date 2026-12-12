@@ -1,4 +1,4 @@
-# Ready
+# Kitwise
 
 A free web app that tells a household exactly what to put in an emergency kit: how much water, food, light, first aid, and baby and pet supplies to get, priced in real store pack sizes and adjusted for live National Weather Service alerts where they live.
 
@@ -11,7 +11,7 @@ A free web app that tells a household exactly what to put in an emergency kit: h
 - Installable on phones, and works offline. No accounts; your plan stays on your device.
 - Quantities come from Ready.gov, the American Red Cross, USDA, CDC and ASPCA where they give numbers. Estimates are labeled in the app.
 
-Ready is an independent student project. It is not affiliated with FEMA, Ready.gov or the American Red Cross.
+Kitwise is an independent student project. It is not affiliated with FEMA, Ready.gov or the American Red Cross.
 
 ## Files
 
@@ -40,8 +40,8 @@ Anything still starting with `YOUR` counts as "not set". While the tag isn't set
 ## Deploying an update
 
 1. Bump the version in **two** places so phones don't mix old and new files:
-   - `index.html`: `style.css?v=5` and `app.js?v=5` → `?v=6`
-   - `sw.js`: `const CACHE = "ready-v5"` → `"ready-v6"`, and the two `?v=` entries in `CORE`
+   - `index.html`: `style.css?v=6` and `app.js?v=6` → `?v=7`
+   - `sw.js`: `const CACHE = "ready-v6"` → `"ready-v7"`, and the two `?v=` entries in `CORE`
 2. Commit to `main`. GitHub Pages rebuilds in about a minute.
 3. If a phone shows a blank page or the old look: hard refresh, or clear the site's data once.
 

@@ -1,5 +1,5 @@
 /* ============================================================
-   Ready v4: styles
+   Kitwise v4: styles
    App layout: bottom tab bar, bright section tiles, rounded cards.
    Every colour has its own variable in BOTH themes. Section colours
    (water, power, aid, tools, family, area) are dark enough that white
@@ -152,9 +152,11 @@ h1:focus, .app:focus { outline: none; }
 /* ---------- Brand bits ---------- */
 .brand-mark {
   display: inline-grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 8px;
-  background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, 0.35) 6px 9px), #ea580c;
+  background: linear-gradient(135deg, #8b5cf6, #4c1d95);
 }
-.brand-check { width: 1.125rem; height: 1.125rem; fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.brand-logo { width: 1.25rem; height: 1.25rem; }
+.brand-logo .bl-house { fill: none; stroke: #ffffff; stroke-width: 15; stroke-linecap: round; stroke-linejoin: round; }
+.brand-logo .bl-drop { fill: #fed7aa; }
 .brand-mini { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.125rem; }
 .brand-mini.light { color: #ffffff; }
 

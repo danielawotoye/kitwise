@@ -1,6 +1,8 @@
 /* ============================================================
    Ready: emergency kit planner
    ------------------------------------------------------------
+   0. MONEY + SITE - affiliate tag, analytics code, site address.
+                     Fill these in after you sign up (see README).
    1. CONSTANTS  - the numbers behind the kit. Tune these.
    2. STATE      - what the user picked, saved on this device.
    3. APIs       - Nominatim (place search) and the National
@@ -9,6 +11,32 @@
    5. SCREENS    - one function per screen, plus the router.
    6. EVENTS     - one click/change/submit listener for the whole app.
    ============================================================ */
+
+/* ================= 0. MONEY + SITE ================= */
+
+// Anything that still starts with "YOUR" counts as not set yet.
+// Amazon Associates tracking ID, like "readykit-20". Not set: shop links still work, just earn nothing,
+// and the commission sentence stays hidden.
+const AMAZON_TAG = "YOURTAG-20";
+// GoatCounter site code (free, no cookies). "readykit" sends counts to https://readykit.goatcounter.com
+const GOATCOUNTER_CODE = "YOURCODE";
+// The live address, used in share links and the printed checklist.
+const SITE_URL = "https://danielawotoye.github.io/ready/";
+
+// What to search Amazon for, per item (keyed by the item's price key). Generic words, no brands.
+// Items left out on purpose: medicine, baby formula and pet food (people should buy what they
+// already use), paper maps (buy locally), and every no-cost reminder.
+const SHOP_SEARCH = {
+  water: "2.5 gallon drinking water jug", waterBag: "bottled water 24 pack 16.9 oz",
+  cans: "canned soup 4 pack", pb: "peanut butter 16 oz", bars: "granola bars 12 count", trail: "trail mix 16 oz",
+  opener: "manual can opener", diapers: "diapers", flashlight: "LED flashlight 2 pack",
+  batteries: "AA batteries 24 pack", radio: "hand crank NOAA weather radio", powerbank: "portable phone power bank",
+  firstaid: "first aid kit", masks: "N95 respirator masks", whistle: "emergency whistle", multitool: "multi tool",
+  sheeting: "plastic sheeting and duct tape", wipes: "wet wipes", bags: "heavy duty trash bags with ties",
+  blankets: "emergency mylar blankets", docs: "waterproof document pouch", warmers: "hand warmers",
+  icemelt: "ice melt", tarp: "heavy duty tarp", bin: "waterproof storage bin", electrolytes: "electrolyte powder packets",
+  fan: "battery operated fan", drybag: "dry bag", lantern: "battery lantern", cooler: "cooler",
+};
 
 /* ================= 1. CONSTANTS ================= */
 
@@ -206,6 +234,75 @@ function sourceLink(key) {
   const keys = Array.isArray(key) ? key : [key];
   return keys.map((k) => SOURCES[k]).filter(Boolean)
     .map((s) => ` <a href="${s.url}" target="_blank" rel="noopener">${s.label}</a>`).join(" ·");
+}
+
+const isSet = (v) => !!v && !/^YOUR/.test(v);
+const affiliateOn = () => isSet(AMAZON_TAG);
+
+// A plain Amazon search link. With a tag it's an affiliate link (Amazon requires the link to
+// clearly go to Amazon, so no redirects or link shorteners).
+function shopUrl(l) {
+  const q = SHOP_SEARCH[l.price];
+  if (!q || l.reminder) return "";
+  return `https://www.amazon.com/s?k=${encodeURIComponent(q)}${affiliateOn() ? `&tag=${encodeURIComponent(AMAZON_TAG)}` : ""}`;
+}
+
+// Click tracking. FOR: knowing which features and items people actually use.
+// Keeps the last 50 events in window.readyEvents (handy for testing), and sends them to
+// GoatCounter only if GOATCOUNTER_CODE is set. No cookies, nothing personal.
+const readyEvents = [];
+window.readyEvents = readyEvents;
+function track(name, detail) {
+  readyEvents.push({ name, detail: detail || "", at: Date.now() });
+  if (readyEvents.length > 50) readyEvents.shift();
+  if (!isSet(GOATCOUNTER_CODE)) return;
+  try {
+    if (window.goatcounter && window.goatcounter.count) {
+      window.goatcounter.count({ path: `event/${name}${detail ? "/" + detail : ""}`, title: name, event: true });
+    }
+  } catch (e) { /* counting must never break the app */ }
+}
+function loadAnalytics() {
+  if (!isSet(GOATCOUNTER_CODE)) return;
+  const sc = document.createElement("script");
+  sc.async = true;
+  sc.src = "https://gc.zgo.at/count.js";
+  sc.dataset.goatcounter = `https://${GOATCOUNTER_CODE}.goatcounter.com/count`;
+  document.head.appendChild(sc);
+}
+
+// Share codes. FOR: putting a household in a link without a server.
+// Example: {p:[2,0,0,0], d:[0,1,0,0], k:"home", n:3, t:["heat"]} -> JSON -> base64 -> "eyJwIjpb..."
+// Only the household goes in the link: never the place, prices or checkmarks.
+function encodeShare(st) {
+  const P = st.people, D = st.pets;
+  const data = { p: [P.adults, P.older, P.kids, P.babies], d: [D.dogS, D.dogM, D.dogL, D.cats], k: st.kit, n: st.days, t: st.threats };
+  return btoa(JSON.stringify(data)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function decodeShare(code) {
+  try {
+    const b64 = code.replace(/-/g, "+").replace(/_/g, "/");
+    const data = JSON.parse(atob(b64 + "===".slice((b64.length + 3) % 4)));
+    const n4 = (a) => Array.isArray(a) && a.length === 4 && a.every((x) => Number.isInteger(x) && x >= 0 && x <= 20);
+    if (!n4(data.p) || !n4(data.d) || !["home", "bag"].includes(data.k) || !DAY_OPTIONS.includes(data.n)) return null;
+    const threats = Array.isArray(data.t) ? data.t.filter((t) => THREATS[t]) : [];
+    if (data.p.reduce((a, b) => a + b, 0) + data.d.reduce((a, b) => a + b, 0) === 0) return null;
+    return {
+      people: { adults: data.p[0], older: data.p[1], kids: data.p[2], babies: data.p[3] },
+      pets: { dogS: data.d[0], dogM: data.d[1], dogL: data.d[2], cats: data.d[3] },
+      kit: data.k, days: data.n, threats,
+    };
+  } catch (e) {
+    return null;
+  }
+}
+const shareLink = () => `${SITE_URL}#/kit/${encodeShare(state)}`;
+
+// Run fn as if `over` were the saved state (for showing someone else's kit), then put ours back.
+function withState(over, fn) {
+  const mine = state;
+  state = { ...defaultState(), ...over, have: {}, prices: {}, location: null, alerts: null };
+  try { return fn(); } finally { state = mine; }
 }
 
 /* ================= 3. APIs ================= */
@@ -499,7 +596,7 @@ function buildPlan(kit) {
 
 // Routes are the part of the address after "#": #/setup/2, #/home, #/list ...
 // Links are plain <a href="#/list">, so the phone's Back button just works.
-const ROUTES = ["setup", "home", "list", "plan", "upkeep", "tune", "about"];
+const ROUTES = ["setup", "home", "list", "plan", "upkeep", "tune", "about", "kit"];
 const FOOD_IDS = ["cans", "pb", "bars", "trail"];
 
 const app = $("app");
@@ -508,12 +605,15 @@ let locNote = null;   // message under the location box: { msg, err }
 let locDraft = "";    // what's typed in the location box, kept across redraws
 let locBusy = false;
 let lastSearch = 0;
+let shareNote = null;      // { msg, link } shown under the share button
+let installPrompt = null;  // Chrome/Android's "install app" prompt, saved for our own button
+let lastAnswer = null;     // last answer sentence, so a change can be read out to screen readers
 
 const sayList = (parts) => (parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0] || "");
 
 function route() {
-  const [name = "", arg] = location.hash.replace(/^#\/?/, "").split("/");
-  return { name, n: Math.min(SETUP_STEPS, Math.max(1, Number(arg) || 1)) };
+  const [name = "", arg = ""] = location.hash.replace(/^#\/?/, "").split("/");
+  return { name, arg, n: Math.min(SETUP_STEPS, Math.max(1, Number(arg) || 1)) };
 }
 
 function go(path) { location.hash = "#/" + path; }
@@ -560,6 +660,16 @@ function counterRow(group, key, label, note, n) {
 }
 
 const back = (href, label) => `<a class="back" href="${href}">← ${label || "Back"}</a>`;
+const plainText = (html) => html.replace(/<[^>]+>/g, "");
+const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+// Screen readers: say something out loud without moving focus (the live region sits outside #app).
+function announce(text) {
+  const el = $("announce");
+  if (!el) return;
+  el.textContent = "";
+  setTimeout(() => { el.textContent = text; }, 50);
+}
 
 // The one-sentence answer. Only counts what's still left to buy.
 function headline(kit) {
@@ -736,12 +846,16 @@ function screenHome(kit) {
       <div class="tag-band" aria-hidden="true"></div>
       <div class="tag-body">
         <p class="tag-for">${state.kit === "bag" ? "Go-bag" : "Home kit"}, ${DAY_LABELS[kit.days] || plural(kit.days, "day")}, for ${esc(describeHousehold())}</p>
-        <p class="answer">${headline(kit)}</p>
+        <p class="answer" id="answer">${headline(kit)}</p>
         ${extend}
       </div>
     </div>
     ${rows}
-    <p class="links"><a href="#/tune">Tune for your area</a><a href="#/setup/1">Edit household</a></p>
+    <p class="links"><a href="#/tune">Tune for your area</a><a href="#/setup/1">Edit household</a>
+      ${kit.lines.length ? `<button type="button" class="link-btn" data-action="share">Share this kit</button>` : ""}
+      ${installPrompt && !isStandalone() ? `<button type="button" class="link-btn" data-action="install">Install app</button>` : ""}</p>
+    ${shareNote ? `<div class="share-note" role="status">${shareNote.msg}${shareNote.link ? `
+      <label class="sr-only" for="shareLink">Share link</label><input type="text" id="shareLink" readonly value="${esc(shareNote.link)}">` : ""}</div>` : ""}
     ${quietStatus()}
     <p class="quiet">A planning tool, not official guidance. In an emergency, follow local officials.</p>
   </section>`;
@@ -761,7 +875,9 @@ function itemRow(l) {
   const price = state.editPrices
     ? `<label class="price">$<input type="number" min="0" step="0.5" value="${priceOf(l.price)}" data-price="${l.price}" aria-label="Price per ${esc(l.unit)} for ${esc(l.name)}"> each</label>`
     : "";
-  const cost = l.reminder ? `<span>No cost</span>` : `<strong>${roundMoney(l.cost)}</strong>${price}`;
+  const url = have ? "" : shopUrl(l);
+  const shop = url ? `<a class="shop" href="${url}" target="_blank" rel="${affiliateOn() ? "sponsored noopener" : "noopener"}" data-shop="${l.id}">Find on Amazon<span class="sr-only"> (opens Amazon)</span></a>` : "";
+  const cost = l.reminder ? `<span>No cost</span>` : `<strong>${roundMoney(l.cost)}</strong>${price}${shop}`;
   return `<div class="item ${have ? "is-have" : ""} ${l.reminder ? "is-reminder" : ""}">
     <input type="checkbox" data-have="${l.id}" ${have ? "checked" : ""} aria-label="${l.reminder ? "Done" : "Already have"}: ${esc(l.name)}">
     <div>
@@ -785,7 +901,14 @@ function screenList(kit) {
   return `<section class="screen">
     ${back("#/home")}
     <h1 tabindex="-1">Your list</h1>
+    <div class="print-only print-head">
+      <p><strong>Ready kit checklist</strong>: ${state.kit === "bag" ? "go-bag" : "home kit"}, ${DAY_LABELS[kit.days] || plural(kit.days, "day")}, for ${esc(describeHousehold())}.</p>
+      <p>Printed ${new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}. Make your own at ${SITE_URL}</p>
+    </div>
     <p class="lede">${kit.totals.itemsLeft} left to buy, about ${roundMoney(kit.totals.cost)}. Tick what you already have and it drops out of the total.</p>
+    <p class="disclosure">${affiliateOn()
+      ? `<strong>How Ready stays free:</strong> if you buy through a "Find on Amazon" link, Ready earns a small commission at no extra cost to you. As an Amazon Associate I earn from qualifying purchases. Prices here are Ready's rough estimates, not store prices.`
+      : `Prices here are Ready's rough estimates, not store prices.`}</p>
     <div class="toolbar">
       <label class="toggle"><input type="checkbox" id="showMath" ${state.showMath ? "checked" : ""}> Show the math</label>
       <label class="toggle"><input type="checkbox" id="editPrices" ${state.editPrices ? "checked" : ""}> Edit prices</label>
@@ -800,6 +923,7 @@ function screenList(kit) {
       </div>`;
     }).join("")}
     <div class="kit-actions">
+      <button type="button" class="link-btn" data-action="print">Print checklist</button>
       <button type="button" class="link-btn" data-action="copy">Copy shopping list</button>
       ${state.editPrices ? `<button type="button" class="link-btn" data-action="reset-prices">Reset prices</button>` : ""}
     </div>
@@ -880,6 +1004,48 @@ function screenTune() {
   </section>`;
 }
 
+function screenShared(code) {
+  const shared = decodeShare(code);
+  if (!shared) {
+    return `<section class="screen">
+      <h1 tabindex="-1">That kit link didn't work</h1>
+      <p class="lede">It may have been cut off when it was copied. You can set up your own kit in about a minute.</p>
+      <a class="btn big" href="#/setup/1">Set up my kit</a>
+    </section>`;
+  }
+  const v = withState(shared, () => {
+    const kit = computeKit();
+    return { kit, who: describeHousehold(), answer: headline(kit) };
+  });
+  const items = v.kit.lines.filter((l) => !l.reminder);
+  return `<section class="screen">
+    <h1 tabindex="-1">A kit someone shared with you</h1>
+    <div class="tag">
+      <div class="tag-band" aria-hidden="true"></div>
+      <div class="tag-body">
+        <p class="tag-for">${shared.kit === "bag" ? "Go-bag" : "Home kit"}, ${DAY_LABELS[v.kit.days] || plural(v.kit.days, "day")}, for ${esc(v.who)}</p>
+        <p class="answer">${v.answer}</p>
+      </div>
+    </div>
+    <p class="lede">Use their household as a starting point, or set up your own.${state.setupDone ? " Using theirs replaces your household. Your checkmarks and dates stay." : ""}</p>
+    <div class="stack-btns">
+      <button type="button" class="btn big" data-action="use-shared" data-code="${esc(code)}">Use this household</button>
+      <a class="btn btn-quiet big" href="#/setup/1">Set up my own</a>
+    </div>
+    <details class="shared-list">
+      <summary>See what's on their list (${items.length} items)</summary>
+      <ul>${items.map((l) => `<li><strong>${esc(l.name)}</strong> <span>${esc(buyText(l))}</span></li>`).join("")}</ul>
+    </details>
+  </section>`;
+}
+
+function installHelp() {
+  if (isStandalone()) return `<p>You're using the installed app.</p>`;
+  if (installPrompt) return `<p><button type="button" class="btn" data-action="install">Install Ready</button></p>`;
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent)) return `<p>On iPhone or iPad: open Ready in Safari, tap the Share button, then <strong>Add to Home Screen</strong>.</p>`;
+  return `<p>In your browser's menu, choose <strong>Install app</strong> or <strong>Add to Home screen</strong>. On iPhone, use Safari's Share button, then Add to Home Screen.</p>`;
+}
+
 function screenAbout() {
   return `<section class="screen">
     ${back(state.setupDone ? "#/home" : "#/setup/1")}
@@ -895,7 +1061,17 @@ function screenAbout() {
     </ul>
     <p><strong>Estimates:</strong> the split between foods, diapers per day, batteries, masks, wipes, trash bags, hand warmers and electrolytes. No official source gives a number for these, so they're marked in your list. All prices are rough, and you can edit them.</p>
     <p>Weather alerts come from the <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> and cover the US only. Place search uses <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener">Nominatim</a>, data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
-    <p>Your plan is saved on this device only. There are no accounts.</p>
+    <h2 class="about-h">Install it like an app</h2>
+    ${installHelp()}
+    <p>Once installed, Ready opens without a connection and shows the last weather alerts it saw, with the time it checked.</p>
+    <h2 class="about-h">Money and privacy</h2>
+    <p>${affiliateOn()
+      ? `Ready is free. Some list items have "Find on Amazon" links. If you buy through one, Ready earns a small commission at no extra cost to you. As an Amazon Associate I earn from qualifying purchases. What goes in your kit comes from the sources above, never from what pays.`
+      : `Ready is free. What goes in your kit comes from the sources above.`}</p>
+    <p>Your plan is saved on this device only. There are no accounts. Share links carry your household (how many people and pets, kit type, days), never your place.${isSet(GOATCOUNTER_CODE)
+      ? ` Ready counts anonymous visits and button taps with <a href="https://www.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>: no cookies and nothing that identifies you.`
+      : ` Ready doesn't track you.`}</p>
+    <p>Ready is an independent student project. It is not affiliated with FEMA, Ready.gov or the American Red Cross.</p>
   </section>`;
 }
 
@@ -916,7 +1092,7 @@ function findByKey(key) {
 function render() {
   const r = route();
   if (!ROUTES.includes(r.name)) { go(state.setupDone ? "home" : "setup/1"); return; }
-  if (!state.setupDone && r.name !== "setup" && r.name !== "about") { go("setup/1"); return; }
+  if (!state.setupDone && !["setup", "about", "kit"].includes(r.name)) { go("setup/1"); return; }
 
   const keep = focusKey(document.activeElement);
   const kit = computeKit();
@@ -928,6 +1104,7 @@ function render() {
     upkeep: () => screenUpkeep(),
     tune: () => screenTune(),
     about: () => screenAbout(),
+    kit: () => screenShared(r.arg),
   }[r.name]();
 
   app.innerHTML = (r.name === "setup" ? "" : alertBanner(r)) + body
@@ -937,11 +1114,19 @@ function render() {
     f.focus({ preventScroll: true });
     if (f.type === "text") f.setSelectionRange(f.value.length, f.value.length);
   }
+  // Read the new answer out loud when something the person did changed it.
+  if (r.name === "home") {
+    const now = plainText(headline(kit));
+    if (lastAnswer !== null && now !== lastAnswer) announce(now);
+    lastAnswer = now;
+  } else lastAnswer = null;
   saveState();
 }
 
 window.addEventListener("hashchange", () => {
   locNote = null;
+  shareNote = null;
+  track("view", route().name);
   render();
   window.scrollTo(0, 0);
   const h = app.querySelector("h1");
@@ -1010,6 +1195,43 @@ function useGps() {
   }, () => { locNote = { msg: "Location is off for this site. Type a city or ZIP instead.", err: true }; render(); }, { timeout: 10000, maximumAge: 600000 });
 }
 
+// Share this kit. FOR: one tap to send your plan to family. Uses the phone's share sheet
+// (Web Share API) when there is one, otherwise copies the link.
+async function shareKit() {
+  const link = shareLink();
+  const text = `Our emergency kit plan from Ready: ${plainText(headline(computeKit()))}`;
+  track("share", "tap");
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: "Our emergency kit", text, url: link });
+      track("share", "sheet");
+      return;
+    } catch (e) {
+      if (e && e.name === "AbortError") return; // they closed the share sheet
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(link);
+    shareNote = { msg: "Link copied. Paste it in a text or email." };
+    track("share", "copied");
+  } catch (e) {
+    shareNote = { msg: "Copy this link:", link };
+  }
+  render();
+  if (shareNote && shareNote.link) { const i = $("shareLink"); if (i) { i.focus(); i.select(); } }
+}
+
+async function installApp() {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  try {
+    const choice = await installPrompt.userChoice;
+    track("install", choice && choice.outcome);
+  } catch (e) { /* ignore */ }
+  installPrompt = null;
+  render();
+}
+
 function copyList(btn) {
   const kit = computeKit();
   const rows = kit.lines.filter((l) => !state.have[l.id]).map((l) => `- ${l.name}: ${(l.buy || `${l.packs} × ${l.unit}`)}${l.reminder ? "" : ` (${roundMoney(l.cost)})`}`);
@@ -1024,9 +1246,11 @@ const ACTIONS = {
     const group = state[b.dataset.group];
     group[b.dataset.key] = Math.max(0, Math.min(20, (group[b.dataset.key] || 0) + Number(b.dataset.step)));
     render();
+    const info = (b.dataset.group === "people" ? PEOPLE : PETS)[b.dataset.key];
+    announce(`${info.label}: ${group[b.dataset.key]}`);
   },
   kit(b) { state.kit = b.dataset.kit; render(); },
-  days(b) { if (!b.disabled) { state.days = Number(b.dataset.days); render(); } },
+  days(b) { if (!b.disabled) { state.days = Number(b.dataset.days); track("days", String(state.days)); render(); } },
   threat(b) {
     const k = b.dataset.threat;
     if (alertThreats()[k]) return; // switched on by a live alert, can't turn off
@@ -1038,16 +1262,49 @@ const ACTIONS = {
   checked(b) { state.upkeep[b.dataset.checked] = todayISO(); render(); },
   refresh() { refreshAlerts(); },
   geo() { useGps(); },
-  copy(b) { copyList(b); },
+  copy(b) { track("copy-list"); copyList(b); },
+  share() { shareKit(); },
+  install() { installApp(); },
+  print() {
+    track("print");
+    // Open every category so the printout has the whole list. (The print stylesheet does this too.)
+    try { window.print(); } catch (e) { /* some embedded viewers block printing */ }
+  },
+  "use-shared"(b) {
+    const shared = decodeShare(b.dataset.code);
+    if (!shared) return;
+    Object.assign(state, shared, { setupDone: true });
+    track("share", "used");
+    saveState();
+    go("home");
+  },
   "reset-prices"() { state.prices = {}; render(); },
-  finish() { state.setupDone = true; saveState(); go("home"); },
+  finish() { state.setupDone = true; track("setup-done", state.kit); saveState(); go("home"); },
 };
 
 function bindEvents() {
   app.addEventListener("click", (e) => {
+    const shop = e.target.closest("a[data-shop]");
+    if (shop) { track("shop", shop.dataset.shop); return; } // let the link open normally
     const b = e.target.closest("[data-action]");
     if (b && ACTIONS[b.dataset.action]) ACTIONS[b.dataset.action](b);
   });
+
+  // "Skip to main content" for keyboard users: jump to the screen's heading.
+  const skip = $("skip");
+  if (skip) skip.addEventListener("click", (e) => {
+    e.preventDefault();
+    const h = app.querySelector("h1");
+    if (h) h.focus();
+  });
+
+  // Chrome and Android offer to install PWAs. Save the offer and show our own "Install app" button.
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    installPrompt = e;
+    if (["home", "about"].includes(route().name)) render();
+  });
+  window.addEventListener("appinstalled", () => { installPrompt = null; track("install", "done"); });
 
   app.addEventListener("input", (e) => { if (e.target.id === "locInput") locDraft = e.target.value; });
 
@@ -1074,5 +1331,6 @@ function bindEvents() {
 
 /* ================= START ================= */
 bindEvents();
+loadAnalytics();
 render();
 if (state.location && state.setupDone) refreshAlerts();

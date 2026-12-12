@@ -3,8 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ready: emergency kit planner</title>
-  <meta name="description" content="Build the right emergency kit for your household, adjusted for live weather alerts where you live.">
+  <title>Ready: emergency kit planner for your household</title>
+  <meta name="description" content="Answer four quick questions and see exactly how much water, food and gear your household needs, priced in real pack sizes and adjusted for live weather alerts. Free, no account.">
+  <link rel="canonical" href="https://danielawotoye.github.io/ready/">
+
+  <!-- Social previews: what shows when someone pastes the link in a text, iMessage, Slack or social post -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Ready">
+  <meta property="og:title" content="Ready: the emergency kit your household actually needs">
+  <meta property="og:description" content="Four quick questions, then a clear answer: how much water, food and gear to get, priced in real pack sizes, adjusted for live weather alerts.">
+  <meta property="og:url" content="https://danielawotoye.github.io/ready/">
+  <meta property="og:image" content="https://danielawotoye.github.io/ready/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Ready app: You need 6 gallons of water, food for 3 days and 18 other things, about $302.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Ready: the emergency kit your household actually needs">
+  <meta name="twitter:description" content="Four quick questions, then a clear answer, adjusted for live weather alerts. Free, no account.">
+  <meta name="twitter:image" content="https://danielawotoye.github.io/ready/og-image.png">
+
+  <!-- Structured data: tells search engines this is a free web app -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Ready",
+    "url": "https://danielawotoye.github.io/ready/",
+    "description": "Emergency kit planner: tells a household how much water, food and gear to get, priced in real pack sizes and adjusted for live National Weather Service alerts.",
+    "applicationCategory": "LifestyleApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
 
   <!-- PWA: lets phones install Ready like an app -->
   <link rel="manifest" href="./manifest.json">
@@ -19,9 +50,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css?v=3">
+  <link rel="stylesheet" href="./style.css?v=4">
 </head>
 <body>
+  <a class="skip" id="skip" href="#app">Skip to main content</a>
   <header class="topbar">
     <a class="brand" href="#/home" aria-label="Ready, home">
       <span class="brand-mark" aria-hidden="true"></span>
@@ -29,12 +61,20 @@
     </a>
   </header>
 
-  <!-- Every screen is drawn into this one element by app.js -->
-  <main id="app" class="app">
-    <noscript><p class="lede">Ready needs JavaScript to build your kit.</p></noscript>
+  <!-- Every screen is drawn into this one element by app.js. The text below shows only
+       until the app starts (and to search engines and anyone without JavaScript). -->
+  <main id="app" class="app" tabindex="-1">
+    <section class="screen">
+      <h1>Plan the emergency kit your household actually needs</h1>
+      <p class="lede">Answer four quick questions and Ready tells you how much water, food and gear to get, priced in real pack sizes and adjusted for live weather alerts where you live. Free, no account.</p>
+      <noscript><p class="lede">Ready needs JavaScript to build your kit.</p></noscript>
+    </section>
   </main>
 
-  <script src="./app.js?v=3"></script>
+  <!-- Screen readers hear changes here (like a new answer) without losing their place -->
+  <div id="announce" class="sr-only" aria-live="polite"></div>
+
+  <script src="./app.js?v=4"></script>
   <script>
     // PWA: start the service worker so Ready can open offline
     if ("serviceWorker" in navigator) {

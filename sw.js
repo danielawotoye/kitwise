@@ -1,24 +1,24 @@
 /* Ready service worker
-   Network-first for the app's own files: online you always get the newest
-   version, offline it loads the saved copy. Weather alerts and place search
-   are never cached here; the app saves the last alerts itself and labels
-   them with the time they were checked. */
+   FOR: opening Ready with no connection.
+   Network-first for the app's own files: online you always get the newest version,
+   offline it loads the saved copy. Only Ready's own files and its fonts are cached.
+   Weather alerts, place search, Amazon and analytics always go straight to the network;
+   the app saves the last alerts itself and labels them with the time they were checked. */
 
-const CACHE = "ready-v3"; // bump this (ready-v4, ...) when files change
+const CACHE = "ready-v4"; // bump this (ready-v5, ...) every deploy, along with ?v= in index.html
 
 const CORE = [
   "./",
   "./index.html",
-  "./style.css",
-  "./app.js",
+  "./style.css?v=4",
+  "./app.js?v=4",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
   "./apple-touch-icon.png",
 ];
 
-// Live data: always go straight to the network.
-const LIVE_HOSTS = ["api.weather.gov", "nominatim.openstreetmap.org"];
+const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(CORE)));
@@ -36,7 +36,9 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
-  if (LIVE_HOSTS.includes(new URL(req.url).hostname)) return; // let the browser handle it
+  const url = new URL(req.url);
+  const mine = url.origin === self.location.origin;
+  if (!mine && !FONT_HOSTS.includes(url.hostname)) return; // let the browser handle it
 
   event.respondWith(
     fetch(req)

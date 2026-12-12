@@ -1,16 +1,23 @@
 {
+  "id": "./",
   "name": "Ready: emergency kit planner",
   "short_name": "Ready",
-  "description": "Build the right emergency kit for your household, adjusted for live weather alerts where you live.",
+  "description": "See exactly how much water, food and gear your household needs, adjusted for live weather alerts.",
+  "lang": "en-US",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#10263b",
   "theme_color": "#10263b",
+  "categories": ["lifestyle", "utilities", "weather"],
   "icons": [
     { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "My kit list", "short_name": "List", "url": "./#/list", "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }] },
+    { "name": "Keep it fresh", "short_name": "Upkeep", "url": "./#/upkeep", "icons": [{ "src": "./icon-192.png", "sizes": "192x192" }] }
   ]
 }

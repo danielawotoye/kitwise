@@ -4,7 +4,8 @@ A free web app that tells a household exactly what to put in an emergency kit: h
 
 **Live:** https://danielawotoye.github.io/ready/
 
-- Four one-question setup screens, then a one-sentence answer.
+- Three intro slides, four one-question setup screens, then a one-sentence answer.
+- App layout: Home, My kit, Budget, Alerts and More tabs; a colored page for each part of the kit.
 - Live NWS alerts add the right supplies and show "what to do now" steps from Ready.gov.
 - Spread the cost over paychecks, track when things expire, print a checklist, share your kit.
 - Installable on phones, and works offline. No accounts; your plan stays on your device.
@@ -18,7 +19,7 @@ Ready is an independent student project. It is not affiliated with FEMA, Ready.g
 |---|---|
 | `index.html` | The page shell, SEO and social-preview tags |
 | `app.js` | Everything the app does: numbers at the top, then state, APIs, the kit engine, screens, events |
-| `style.css` | Look, light and dark themes, print layout |
+| `style.css` | Look (Poppins, violet + section colours), light and dark themes, print layout |
 | `sw.js` | Service worker (offline) |
 | `manifest.json`, `icon-*.png` | Installable-app settings and icons |
 | `og-image.png` | The picture that shows when the link is shared |
@@ -39,8 +40,8 @@ Anything still starting with `YOUR` counts as "not set". While the tag isn't set
 ## Deploying an update
 
 1. Bump the version in **two** places so phones don't mix old and new files:
-   - `index.html`: `style.css?v=4` and `app.js?v=4` → `?v=5`
-   - `sw.js`: `const CACHE = "ready-v4"` → `"ready-v5"`, and the two `?v=` entries in `CORE`
+   - `index.html`: `style.css?v=5` and `app.js?v=5` → `?v=6`
+   - `sw.js`: `const CACHE = "ready-v5"` → `"ready-v6"`, and the two `?v=` entries in `CORE`
 2. Commit to `main`. GitHub Pages rebuilds in about a minute.
 3. If a phone shows a blank page or the old look: hard refresh, or clear the site's data once.
 
@@ -53,3 +54,7 @@ node tests/run.js
 ```
 
 The tests stub out weather, place search, Amazon and analytics, so they run offline. They check light and dark mode, phone widths, large text, contrast, an accessibility audit, offline mode, alerts, sharing, printing, affiliate links and the disclosure. Screenshots land in `tests/shots/`.
+
+## Icons and pictures
+
+All icons and the intro illustrations are drawn in code (SVG) in `app.js`, so there are no image files to manage and no licences to track.

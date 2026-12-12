@@ -16,7 +16,7 @@
   <meta property="og:image" content="https://danielawotoye.github.io/ready/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Ready app: You need 6 gallons of water, food for 3 days and 18 other things, about $302.">
+  <meta property="og:image:alt" content="Ready app home screen: a plain answer about water, food and gear, with colored sections for each part of the kit.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Ready: the emergency kit your household actually needs">
   <meta name="twitter:description" content="Four quick questions, then a clear answer, adjusted for live weather alerts. Free, no account.">
@@ -39,7 +39,7 @@
 
   <!-- PWA: lets phones install Ready like an app -->
   <link rel="manifest" href="./manifest.json">
-  <meta name="theme-color" content="#10263b">
+  <meta name="theme-color" content="#5b21b6">
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -49,17 +49,11 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css?v=4">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css?v=5">
 </head>
 <body>
   <a class="skip" id="skip" href="#app">Skip to main content</a>
-  <header class="topbar">
-    <a class="brand" href="#/home" aria-label="Ready, home">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <span class="brand-name">Ready</span>
-    </a>
-  </header>
 
   <!-- Every screen is drawn into this one element by app.js. The text below shows only
        until the app starts (and to search engines and anyone without JavaScript). -->
@@ -74,7 +68,7 @@
   <!-- Screen readers hear changes here (like a new answer) without losing their place -->
   <div id="announce" class="sr-only" aria-live="polite"></div>
 
-  <script src="./app.js?v=4"></script>
+  <script src="./app.js?v=5"></script>
   <script>
     // PWA: start the service worker so Ready can open offline
     if ("serviceWorker" in navigator) {

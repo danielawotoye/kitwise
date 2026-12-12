@@ -89,7 +89,9 @@ const txt = async (page, sel) => (await page.locator(sel).first().innerText()).r
 
 async function runSetup(page, { withPlace } = {}) {
   await page.goto(BASE);
-  await page.waitForURL(/#\/setup\/1/);
+  await page.waitForURL(/#\/intro\/1/); await page.waitForTimeout(150);
+  await page.click("button:has-text('Skip')");
+  await page.waitForURL(/#\/setup\/1/); await page.waitForTimeout(150);
   await page.click("text=Next");
   await page.click("text=No pets");
   if (withPlace) {
@@ -101,9 +103,9 @@ async function runSetup(page, { withPlace } = {}) {
   } else {
     await page.click("text=Skip for now");
   }
-  await page.click("text=Home kit");
+  await page.click("button.choice[data-kit='home']");
   await page.click("text=Show my kit");
-  await page.waitForURL(/#\/home/);
+  await page.waitForURL(/#\/home/); await page.waitForTimeout(150);
 }
 
 async function axeCheck(page, label) {
@@ -125,8 +127,21 @@ async function axeCheck(page, label) {
       const page = await ctx.newPage();
       page.on("pageerror", (e) => errors.push(`[${scheme}] ${e.message}`));
       await page.goto(BASE);
-      await page.waitForURL(/#\/setup\/1/);
-      ok(`[${scheme}] first load goes to setup`, true);
+      await page.waitForURL(/#\/intro\/1/); await page.waitForTimeout(150);
+      ok(`[${scheme}] first load shows the intro`, (await txt(page, "h1")) === "Know exactly what to get");
+      await page.screenshot({ path: `${SHOTS}/${scheme}-0-intro.png` });
+      ok(`[${scheme}] intro contrast`, (await page.evaluate(CONTRAST_SCAN)).length === 0, (await page.evaluate(CONTRAST_SCAN)).join(" | "));
+      await axeCheck(page, `[${scheme}] intro`);
+      await page.click("a:has-text('Next')");
+      await page.waitForURL(/#\/intro\/2/); await page.waitForTimeout(150);
+      await page.click("a:has-text('Next')");
+      await page.waitForURL(/#\/intro\/3/); await page.waitForTimeout(150);
+      ok(`[${scheme}] intro slide 3`, (await txt(page, "h1")) === "Ready when weather turns");
+      await page.click("button:has-text('Get started')");
+      await page.waitForURL(/#\/setup\/1/); await page.waitForTimeout(150);
+      await page.reload();
+      ok(`[${scheme}] intro is only shown once`, /#\/setup\/1/.test(page.url()));
+      ok(`[${scheme}] no tab bar during setup`, (await page.locator(".tabbar").count()) === 0);
       await page.screenshot({ path: `${SHOTS}/${scheme}-1-setup1.png` });
       ok(`[${scheme}] setup contrast`, (await page.evaluate(CONTRAST_SCAN)).length === 0);
       await axeCheck(page, `[${scheme}] setup1`);
@@ -143,14 +158,18 @@ async function axeCheck(page, label) {
       await page.waitForSelector(".loc-status strong");
       ok(`[${scheme}] place found`, (await txt(page, ".loc-status")).includes("Washington, DC"));
       await page.click("a.btn.big:has-text('Next')");
+      await page.screenshot({ path: `${SHOTS}/${scheme}-1b-setup4.png` });
+      await axeCheck(page, `[${scheme}] setup4`);
       await page.click("text=Show my kit");
-      await page.waitForURL(/#\/home/);
+      await page.waitForURL(/#\/home/); await page.waitForTimeout(150);
       await page.waitForTimeout(250);
 
       const answer = await txt(page, ".answer");
       ok(`[${scheme}] answer (2 adults, 3 days)`, answer === "You need 6 gallons of water, food for 3 days and 18 other things, about $302.", answer);
       ok(`[${scheme}] no banner without alerts`, (await page.locator(".banner").count()) === 0);
-      ok(`[${scheme}] quiet status line`, (await txt(page, ".quiet")).includes("No active alerts for Washington, DC"));
+      ok(`[${scheme}] tab bar with Home active`, (await page.locator(".tabbar a[aria-current='page']").innerText()).includes("Home"));
+      ok(`[${scheme}] a tile per section (4 for 2 adults, no pets, no area risks)`, (await page.locator(".tiles .tile").count()) === 4);
+      ok(`[${scheme}] place pill shows the place`, (await txt(page, ".place-pill")).includes("Washington, DC"));
       ok(`[${scheme}] setup-done tracked`, await page.evaluate(() => window.readyEvents.some((e) => e.name === "setup-done")));
       await page.screenshot({ path: `${SHOTS}/${scheme}-2-home.png`, fullPage: true });
       ok(`[${scheme}] home contrast`, (await page.evaluate(CONTRAST_SCAN)).length === 0, (await page.evaluate(CONTRAST_SCAN)).join(" | "));
@@ -170,29 +189,39 @@ async function axeCheck(page, label) {
       ok(`[${scheme}] share link has no place in it`, !Buffer.from(clip.split("/kit/")[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString().includes("Washington"));
 
       // List: shop links, disclosure, estimates, tracking
-      await page.click("text=See the list");
-      await page.waitForURL(/#\/list/);
+      await page.click(".tabbar a:has-text('My kit')"); await page.waitForTimeout(150);
+      await page.waitForURL(/#\/list/); await page.waitForTimeout(150);
+      ok(`[${scheme}] my kit lists sections`, (await page.locator(".row-list .row-card").count()) === 4);
+      await page.screenshot({ path: `${SHOTS}/${scheme}-3a-mykit.png`, fullPage: true });
+      ok(`[${scheme}] my kit contrast`, (await page.evaluate(CONTRAST_SCAN)).length === 0, (await page.evaluate(CONTRAST_SCAN)).join(" | "));
+      await axeCheck(page, `[${scheme}] my kit`);
+      await page.click("a.row-card:has-text('Water and food')");
+      await page.waitForURL(/#\/cat\/water/); await page.waitForTimeout(150);
       ok(`[${scheme}] disclosure without tag says prices are estimates, no commission claim`,
         (await txt(page, ".disclosure")) === "Prices here are Ready's rough estimates, not store prices.");
-      await page.click(".cat-head:has-text('Water and food')");
       const waterHref = await page.locator(".item:has-text('2.5-gallon jug') a.shop").getAttribute("href");
       ok(`[${scheme}] water has an Amazon search link, untagged`, waterHref.startsWith("https://www.amazon.com/s?k=") && !waterHref.includes("tag="), waterHref);
       ok(`[${scheme}] untagged link is not marked sponsored`, (await page.locator(".item:has-text('2.5-gallon jug') a.shop").getAttribute("rel")) === "noopener");
       const [popup] = await Promise.all([page.waitForEvent("popup"), page.click(".item:has-text('2.5-gallon jug') a.shop")]);
       await popup.close();
       ok(`[${scheme}] shop click tracked`, await page.evaluate(() => window.readyEvents.some((e) => e.name === "shop" && e.detail === "water")));
-      await page.click(".cat-head:has-text('First aid and health')");
+      await page.goto(BASE + "#/cat/aid");
       ok(`[${scheme}] no shop link on medicine or prescriptions`, (await page.locator(".item:has-text('Basic medicine') a.shop, .item:has-text('Prescription medications') a.shop").count()) === 0);
-      await page.check("input[data-have='radio']").catch(() => {});
-      await page.click(".cat-head:has-text('Light and power')");
+      await page.goto(BASE + "#/cat/power");
       await page.check("input[data-have='radio']");
       ok(`[${scheme}] no shop link on items you already have`, (await page.locator(".item:has-text('NOAA weather radio') a.shop").count()) === 0);
       await page.uncheck("input[data-have='radio']");
+      await page.click("#showMath");
+      await page.click("#editPrices");
+      ok(`[${scheme}] math and price boxes on demand`, (await page.locator(".item-math").count()) > 0 && (await page.locator("input[data-price]").count()) > 0);
       await page.screenshot({ path: `${SHOTS}/${scheme}-3-list.png`, fullPage: true });
       ok(`[${scheme}] list contrast`, (await page.evaluate(CONTRAST_SCAN)).length === 0, (await page.evaluate(CONTRAST_SCAN)).join(" | "));
       await axeCheck(page, `[${scheme}] list`);
 
+      await page.click("#editPrices");
+      await page.click("#showMath");
       // Copy list never carries affiliate links (Amazon: no links in texts/emails)
+      await page.goto(BASE + "#/list");
       await page.click("button[data-action=copy]");
       await page.waitForTimeout(150);
       const copied = await page.evaluate(() => navigator.clipboard.readText());
@@ -200,26 +229,34 @@ async function axeCheck(page, label) {
 
       // Print: every category shows, shop links and controls hide
       await page.emulateMedia({ media: "print" });
-      ok(`[${scheme}] print shows every category`, (await page.locator(".cat-body").evaluateAll((els) => els.every((e) => getComputedStyle(e).display !== "none"))));
-      ok(`[${scheme}] print hides shop links`, (await page.locator("a.shop").evaluateAll((els) => els.every((e) => getComputedStyle(e).display === "none"))));
-      ok(`[${scheme}] print shows checklist header`, await page.locator(".print-head").isVisible());
+      ok(`[${scheme}] print shows the whole checklist`, (await page.locator(".print-sheet").isVisible()) && (await page.locator(".print-sheet li").count()) === 22);
+      ok(`[${scheme}] print has no Amazon links`, (await page.locator(".print-sheet a").count()) === 0 && !/amazon/i.test(await page.locator(".print-sheet").innerText()));
+      ok(`[${scheme}] print hides the tab bar and screen bits`, !(await page.locator(".tabbar").isVisible()) && !(await page.locator(".row-list").isVisible()));
       await page.screenshot({ path: `${SHOTS}/${scheme}-4-print.png`, fullPage: true });
       await page.emulateMedia({ media: "screen" });
-      ok(`[${scheme}] print header hidden on screen`, !(await page.locator(".print-head").isVisible()));
+      ok(`[${scheme}] checklist hidden on screen`, !(await page.locator(".print-sheet").isVisible()));
 
-      // Plan, upkeep, tune, about
-      await page.goBack();
-      await page.click("text=Spread the cost");
+      // Budget, upkeep, tune, alerts, more, about
+      await page.click(".tabbar a:has-text('Budget')"); await page.waitForTimeout(150);
+      ok(`[${scheme}] budget donut has a slice per section`, (await page.locator(".donut circle[class^='seg-']").count()) === 4);
+      ok(`[${scheme}] budget total matches answer`, (await page.locator(".donut-num").textContent()) === "$302");
       await page.click("button[data-pay='2']");
       ok(`[${scheme}] plan splits in 2`, (await page.locator(".trip").count()) === 2);
-      await axeCheck(page, `[${scheme}] plan`);
-      await page.goBack();
-      await page.click("text=Keep it fresh");
+      await page.screenshot({ path: `${SHOTS}/${scheme}-4b-budget.png`, fullPage: true });
+      ok(`[${scheme}] budget contrast`, (await page.evaluate(CONTRAST_SCAN)).length === 0, (await page.evaluate(CONTRAST_SCAN)).join(" | "));
+      await axeCheck(page, `[${scheme}] budget`);
+      await page.click(".tabbar a:has-text('Alerts')"); await page.waitForTimeout(150);
+      ok(`[${scheme}] alerts page: all clear`, (await txt(page, ".clear-card")).includes("No active alerts for Washington, DC"));
+      await axeCheck(page, `[${scheme}] alerts`);
+      await page.click(".tabbar a:has-text('More')"); await page.waitForTimeout(150);
+      ok(`[${scheme}] more menu`, (await page.locator(".menu .row-card").count()) >= 6);
+      await page.screenshot({ path: `${SHOTS}/${scheme}-4c-more.png`, fullPage: true });
+      await axeCheck(page, `[${scheme}] more`);
+      await page.click("a.row-card:has-text('Keep it fresh')"); await page.waitForTimeout(150);
       await page.click("button[data-checked='water']");
       ok(`[${scheme}] upkeep checked today`, (await page.locator(".pill.ok").count()) === 1);
       await axeCheck(page, `[${scheme}] upkeep`);
-      await page.goBack();
-      await page.click("text=Tune for your area");
+      await page.goto(BASE + "#/tune");
       await page.click("button[data-threat='hurricane']");
       ok(`[${scheme}] threat chip toggles`, (await page.locator("button[data-threat='hurricane'][aria-pressed='true']").count()) === 1);
       await page.click("button[data-threat='hurricane']");
@@ -245,7 +282,7 @@ async function axeCheck(page, label) {
       for (const [w, big] of [[360, false], [360, true]]) {
         await page.setViewportSize({ width: w, height: 740 });
         await page.evaluate((b) => { document.documentElement.style.fontSize = b ? "150%" : ""; }, big);
-        for (const h of ["#/home", "#/list", "#/plan", "#/upkeep", "#/tune", "#/setup/1", "#/setup/3", "#/about"]) {
+        for (const h of ["#/home", "#/list", "#/cat/water", "#/budget", "#/alerts", "#/place", "#/more", "#/upkeep", "#/tune", "#/setup/1", "#/setup/3", "#/about"]) {
           await page.evaluate((x) => (location.hash = x), h);
           await page.waitForTimeout(60);
           const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -267,12 +304,13 @@ async function axeCheck(page, label) {
       ok(`[${scheme}] shared link opens without setup`, true);
       const shAnswer = await txt(page, ".answer");
       ok(`[${scheme}] shared kit shows their answer`, /^You need \d+ gallons of water, food for 7 days/.test(shAnswer), shAnswer);
-      ok(`[${scheme}] shared kit describes household`, (await txt(page, ".tag-for")).includes("2 adults, 1 kid and 1 dog"));
+      ok(`[${scheme}] shared kit describes household`, (await txt(page, ".answer-for")).includes("2 adults, 1 kid and 1 dog"));
+      ok(`[${scheme}] no tab bar on a shared kit`, (await page.locator(".tabbar").count()) === 0);
       await page.screenshot({ path: `${SHOTS}/${scheme}-6-shared.png`, fullPage: true });
       ok(`[${scheme}] shared contrast`, (await page.evaluate(CONTRAST_SCAN)).length === 0);
       await axeCheck(page, `[${scheme}] shared`);
       await page.click("text=Use this household");
-      await page.waitForURL(/#\/home/);
+      await page.waitForURL(/#\/home/); await page.waitForTimeout(150);
       ok(`[${scheme}] using a shared household lands on the same answer`, (await txt(page, ".answer")) === shAnswer);
       await page.goto(BASE + "#/kit/not-a-real-code");
       ok(`[${scheme}] broken share link explains itself`, (await txt(page, "h1")).includes("didn't work"));
@@ -286,14 +324,24 @@ async function axeCheck(page, label) {
       page.on("pageerror", (e) => errors.push(`[${scheme}/alerts] ${e.message}`));
       await runSetup(page, { withPlace: true });
       await page.waitForSelector(".banner");
-      ok(`[${scheme}] alert banner, warn level, 3 alerts`, (await page.locator(".banner.warn .alert-item").count()) === 3);
-      ok(`[${scheme}] warning steps first and open`, (await txt(page, ".banner details.steps summary")).includes("Do this now: Thunderstorm") && (await page.locator(".banner details.steps[open]").count()) === 1);
+      ok(`[${scheme}] home alert card is warn level and names the warning`, (await txt(page, ".banner.warn .alert-event")).startsWith("Severe Thunderstorm Warning"));
+      ok(`[${scheme}] home shows only the warning's steps, open`, (await page.locator(".banner details.steps").count()) === 1 && (await page.locator(".banner details.steps[open] summary").innerText()).includes("Do this now: Thunderstorm"));
+      ok(`[${scheme}] alerts tab has a dot`, (await page.locator(".tabbar .tab-dot").count()) === 1);
       ok(`[${scheme}] water doubles for heat (12 gal)`, (await txt(page, ".answer")).startsWith("You need 12 gallons of water"));
       await page.screenshot({ path: `${SHOTS}/${scheme}-7-home-alert.png`, fullPage: true });
       ok(`[${scheme}] alert contrast`, (await page.evaluate(CONTRAST_SCAN)).length === 0, (await page.evaluate(CONTRAST_SCAN)).join(" | "));
       await axeCheck(page, `[${scheme}] alerts`);
+      await page.click(".banner-link");
+      await page.waitForURL(/#\/alerts/); await page.waitForTimeout(150);
+      ok(`[${scheme}] alerts page lists all 3 with steps`, (await page.locator(".banner .alert-item").count()) === 3 && (await page.locator(".banner details.steps").count()) === 3 && (await page.locator(".banner details.steps[open]").count()) === 1);
+      await page.screenshot({ path: `${SHOTS}/${scheme}-7b-alerts.png`, fullPage: true });
+      ok(`[${scheme}] alerts page contrast`, (await page.evaluate(CONTRAST_SCAN)).length === 0, (await page.evaluate(CONTRAST_SCAN)).join(" | "));
+      await axeCheck(page, `[${scheme}] alerts page`);
       await page.click(".banner-added a");
-      ok(`[${scheme}] "For your area" first and open`, (await page.locator(".cat-head").first().getAttribute("aria-expanded")) === "true");
+      await page.waitForURL(/#\/cat\/area/); await page.waitForTimeout(150);
+      ok(`[${scheme}] area page shows alert items flagged`, (await page.locator(".item-flag").count()) > 0);
+      await page.goto(BASE + "#/list");
+      ok(`[${scheme}] "For your area" listed first during an alert`, (await txt(page, ".row-card")).startsWith("For your area"));
       await ctx.close();
     }
 
@@ -302,14 +350,14 @@ async function axeCheck(page, label) {
       const ctx = await newCtx(browser, scheme, "none");
       const page = await ctx.newPage();
       await page.goto(BASE + "#/setup/1");
+      await page.waitForSelector("text=Who's in your household?");
       await page.click("text=Next");
       await page.click("button[aria-label='One more: Medium dogs']");
       await page.click("a.btn.big:has-text('Next')");
       await page.click("text=Skip for now");
       await page.click("text=Show my kit");
       ok(`[${scheme}] dog adds 7 days of water (9 gal)`, (await txt(page, ".answer")).startsWith("You need 9 gallons of water"));
-      await page.click("text=See the list");
-      await page.click(".cat-head:has-text('Babies and pets')");
+      await page.goto(BASE + "#/cat/family");
       ok(`[${scheme}] pet food 7 days, no shop link`, (await txt(page, ".item:has-text('Pet food') .item-buy")).startsWith("7 days") && (await page.locator(".item:has-text('Pet food') a.shop").count()) === 0);
       await ctx.close();
     }
@@ -322,12 +370,12 @@ async function axeCheck(page, label) {
     page.on("pageerror", (e) => errors.push(`[tagged] ${e.message}`));
     await runSetup(page);
     ok("tagged: GoatCounter script loads", (await page.locator("script[src='https://gc.zgo.at/count.js']").count()) === 1);
-    await page.click("text=See the list");
+    await page.goto(BASE + "#/cat/water");
     const disc = await txt(page, ".disclosure");
     ok("tagged: disclosure has Amazon's required sentence", disc.includes("As an Amazon Associate I earn from qualifying purchases."));
     const discBox = await page.locator(".disclosure").boundingBox();
-    ok("tagged: disclosure is on the first screen, above any shop link", discBox.y + discBox.height < 844);
-    await page.click(".cat-head:has-text('Water and food')");
+    const firstShop = await page.locator("a.shop").first().boundingBox();
+    ok("tagged: disclosure is on the first screen, above any shop link", discBox.y + discBox.height < 844 && discBox.y < firstShop.y);
     const a = page.locator(".item:has-text('2.5-gallon jug') a.shop");
     ok("tagged: link carries the tag", (await a.getAttribute("href")).includes("tag=readytest-20"));
     ok("tagged: link marked sponsored", (await a.getAttribute("rel")) === "sponsored noopener");
@@ -374,7 +422,7 @@ async function axeCheck(page, label) {
     await page.reload();
     await page.waitForSelector(".banner");
     await page.waitForTimeout(400);
-    ok("service worker cache is ready-v4", (await page.evaluate(async () => (await caches.keys()).join(","))) === "ready-v4");
+    ok("service worker cache is ready-v5", (await page.evaluate(async () => (await caches.keys()).join(","))) === "ready-v5");
     await ctx.setOffline(true);
     await page.reload();
     await page.waitForSelector(".answer", { timeout: 8000 });
@@ -382,7 +430,7 @@ async function axeCheck(page, label) {
     await page.waitForSelector(".banner");
     ok("offline shows saved alerts 'as of'", (await txt(page, ".banner")).includes("as of"));
     await page.goto(BASE + "#/list");
-    ok("offline deep route works", (await txt(page, "h1")).includes("Your list"));
+    ok("offline deep route works", (await txt(page, "h1")).includes("My kit"));
     await ctx.close();
   }
 
@@ -394,8 +442,11 @@ async function axeCheck(page, label) {
       if (!localStorage.getItem("ready-plan-v1")) localStorage.setItem("ready-plan-v1", JSON.stringify({ setupDone: true, people: { adults: 3, older: 0, kids: 1, babies: 0 }, pets: { dogS: 0, dogM: 0, dogL: 0, cats: 0 }, kit: "home", days: 7, threats: ["winter"], have: { radio: true }, prices: { water: 5 }, paychecks: 2, upkeep: {}, openCats: {} }));
     });
     await page.goto(BASE);
-    await page.waitForURL(/#\/home/);
-    ok("v2.1 save loads straight to home with its settings", (await txt(page, ".tag-for")).includes("1 week, for 3 adults and 1 kid"));
+    await page.waitForURL(/#\/home/); await page.waitForTimeout(150);
+    ok("older save loads straight to home (no intro) with its settings", (await txt(page, ".answer-for")).includes("1 week, for 3 adults and 1 kid"));
+    await page.goto(BASE + "#/plan");
+    await page.waitForURL(/#\/budget/); await page.waitForTimeout(150);
+    ok("old #/plan links land on Budget", true);
     await ctx.close();
   }
 

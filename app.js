@@ -8,7 +8,7 @@
    3. APIs       - Nominatim (place search) and the National
                    Weather Service (live alerts).
    4. ENGINE     - turns the household into a kit list.
-   5. SCREENS    - one function per screen, plus the router.
+   5. SCREENS    - icons, one function per screen, the tab bar and the router.
    6. EVENTS     - one click/change/submit listener for the whole app.
    ============================================================ */
 
@@ -185,6 +185,7 @@ function defaultState() {
     showMath: false,
     paychecks: 3,
     upkeep: {},
+    introSeen: false,                 // has the person seen the 3 intro slides?
     setupDone: false,                 // has the person finished the 4 setup screens?
     editPrices: false,                // price boxes are hidden until asked for
     openCats: {},                     // which kit-list categories are expanded
@@ -594,10 +595,24 @@ function buildPlan(kit) {
 
 /* ================= 5. SCREENS ================= */
 
-// Routes are the part of the address after "#": #/setup/2, #/home, #/list ...
+// Routes are the part of the address after "#": #/home, #/cat/water, #/kit/<share code> ...
 // Links are plain <a href="#/list">, so the phone's Back button just works.
-const ROUTES = ["setup", "home", "list", "plan", "upkeep", "tune", "about", "kit"];
+const ROUTES = ["intro", "setup", "home", "list", "cat", "budget", "alerts", "place", "more", "upkeep", "tune", "about", "kit"];
+const TAB_FOR = { home: "home", list: "list", cat: "list", budget: "budget", alerts: "alerts", place: "alerts", more: "more", upkeep: "more", tune: "more", about: "more" };
+const NO_TABS = ["intro", "setup", "kit"];
 const FOOD_IDS = ["cans", "pb", "bars", "trail"];
+const INTRO_STEPS = 3;
+
+// The six parts of a kit: page address, the engine's category name, short name, colour and icon.
+const SECTIONS = [
+  { slug: "water",  cat: "Water and food",       short: "Water & food",   icon: "drop" },
+  { slug: "power",  cat: "Light and power",      short: "Light & power",  icon: "bolt" },
+  { slug: "aid",    cat: "First aid and health", short: "First aid",      icon: "cross" },
+  { slug: "tools",  cat: "Tools and sanitation", short: "Tools & clean-up", icon: "wrench" },
+  { slug: "family", cat: "Babies and pets",      short: "Babies & pets",  icon: "paw" },
+  { slug: "area",   cat: "For your area",        short: "For your area",  icon: "pin" },
+];
+const UPKEEP_ICON = { water: "drop", food: "can", batteries: "bolt", meds: "cross", whole: "clipboard" };
 
 const app = $("app");
 let alertStatus = state.location && !navigator.onLine ? "offline" : ""; // "", loading, offline, error, outside
@@ -605,7 +620,7 @@ let locNote = null;   // message under the location box: { msg, err }
 let locDraft = "";    // what's typed in the location box, kept across redraws
 let locBusy = false;
 let lastSearch = 0;
-let shareNote = null;      // { msg, link } shown under the share button
+let shareNote = null;      // { msg, link } shown after tapping Share
 let installPrompt = null;  // Chrome/Android's "install app" prompt, saved for our own button
 let lastAnswer = null;     // last answer sentence, so a change can be read out to screen readers
 
@@ -613,10 +628,46 @@ const sayList = (parts) => (parts.length > 1 ? parts.slice(0, -1).join(", ") + "
 
 function route() {
   const [name = "", arg = ""] = location.hash.replace(/^#\/?/, "").split("/");
-  return { name, arg, n: Math.min(SETUP_STEPS, Math.max(1, Number(arg) || 1)) };
+  return { name, arg, n: Math.max(1, Number(arg) || 1) };
 }
 
 function go(path) { location.hash = "#/" + path; }
+
+/* ---------- icons ----------
+   FOR: crisp icons at any size with no image files. Each is a 24x24 SVG drawn with lines
+   (stroke), so it takes the colour of the text around it. Example: icon("drop"). */
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/>',
+  clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 10.5l1.5 1.5 3-3M8.5 16h7"/>',
+  wallet: '<path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10v3"/><circle cx="16" cy="13.5" r="1.2"/>',
+  bell: '<path d="M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21.5h4"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+  drop: '<path d="M12 3s6 6.6 6 11.2A6 6 0 0 1 6 14.2C6 9.6 12 3 12 3z"/><path d="M9.5 15a2.6 2.6 0 0 0 2.5 2.4"/>',
+  bolt: '<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>',
+  cross: '<path d="M9.5 3.5h5v6h6v5h-6v6h-5v-6h-6v-5h6z"/>',
+  wrench: '<path d="M14.5 5.5a4 4 0 0 0-5 5L3.5 16.5l3 3 6-6a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z"/>',
+  paw: '<path d="M12 13c2.8 0 5 3.2 5 5.2 0 1.6-1.6 1.8-5 1.8s-5-.2-5-1.8c0-2 2.2-5.2 5-5.2z"/><circle cx="6" cy="10" r="1.8"/><circle cx="9.5" cy="5.8" r="1.8"/><circle cx="14.5" cy="5.8" r="1.8"/><circle cx="18" cy="10" r="1.8"/>',
+  pin: '<path d="M12 21s7-6.4 7-11.5a7 7 0 0 0-14 0C5 14.6 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  can: '<ellipse cx="12" cy="6" rx="6" ry="2.5"/><path d="M6 6v12c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6M6 11c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/>',
+  share: '<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4M8.2 13.2l7.6 4"/>',
+  print: '<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/>',
+  install: '<path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4.5 16v3.5h15V16"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.2"/>',
+  sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.1.8 3.5 2.8 3.5 5.6"/>',
+  chevron: '<path d="M9.5 6l6 6-6 6"/>',
+  back: '<path d="M15 5.5L8.5 12l6.5 6.5"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  alert: '<path d="M12 3.5l9.5 17h-19z"/><path d="M12 10v4.5M12 17.3v.2"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+  cart: '<path d="M3 4h2.2l2.3 11h10.8l2.2-7.5H6.4"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4"/>',
+  house: '<path d="M3.5 11L12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5M10 20v-5h4v5"/>',
+  bag: '<path d="M7 8V6a5 5 0 0 1 10 0v2"/><rect x="4" y="8" width="16" height="13" rx="3"/><path d="M9 13h6"/>',
+};
+const icon = (name, cls = "ico") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name] || ""}</svg>`;
+const brandMark = () => `<span class="brand-mark" aria-hidden="true">${icon("check", "brand-check")}</span>`;
 
 /* ---------- small pieces ---------- */
 
@@ -659,9 +710,10 @@ function counterRow(group, key, label, note, n) {
   </li>`;
 }
 
-const back = (href, label) => `<a class="back" href="${href}">← ${label || "Back"}</a>`;
 const plainText = (html) => html.replace(/<[^>]+>/g, "");
 const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const kindLabel = () => (state.kit === "bag" ? "Go-bag" : "Home kit");
+const daysLabel = (d) => DAY_LABELS[d] || plural(d, "day");
 
 // Screen readers: say something out loud without moving focus (the live region sits outside #app).
 function announce(text) {
@@ -670,6 +722,29 @@ function announce(text) {
   el.textContent = "";
   setTimeout(() => { el.textContent = text; }, 50);
 }
+
+// Page header. tone "plain" sits on the page colour; any section slug paints it in that colour.
+function pageHead({ title, sub = "", back = "", tone = "plain", ico = "" }) {
+  return `<header class="phead t-${tone}">
+    <div class="phead-row">
+      ${back ? `<a class="back" href="${back}">${icon("back")}<span class="sr-only">Back</span></a>` : ""}
+      ${ico ? `<span class="phead-ico">${icon(ico)}</span>` : ""}
+    </div>
+    <h1 tabindex="-1">${title}</h1>
+    ${sub ? `<p class="phead-sub">${sub}</p>` : ""}
+  </header>`;
+}
+
+function sectionStats(kit, sec) {
+  const lines = kit.lines.filter((l) => l.cat === sec.cat);
+  const left = lines.filter((l) => !state.have[l.id]);
+  return { lines, total: lines.length, left: left.length, done: lines.length - left.length, cost: left.reduce((a, l) => a + l.cost, 0) };
+}
+const activeSections = (kit) => {
+  const list = SECTIONS.filter((s) => kit.lines.some((l) => l.cat === s.cat));
+  // Alert items jump to the front when a live alert added them.
+  return Object.keys(kit.fromAlert).length ? [...list.filter((s) => s.slug === "area"), ...list.filter((s) => s.slug !== "area")] : list;
+};
 
 // The one-sentence answer. Only counts what's still left to buy.
 function headline(kit) {
@@ -689,7 +764,7 @@ function headline(kit) {
   return `You need ${sayList(parts)}${tail}${kit.totals.cost > 0 ? "." : ""}`;
 }
 
-/* ---------- alerts: loud only when one is active ---------- */
+/* ---------- alerts ---------- */
 
 function alertMeta() {
   const when = state.alerts && state.alerts.fetchedAt ? fmtTime(state.alerts.fetchedAt) : "";
@@ -700,24 +775,7 @@ function alertMeta() {
   return when ? `Checked ${when}.` : "";
 }
 
-function alertBanner(r) {
-  const items = liveAlerts();
-  if (!items.length || !state.location) return "";
-  const worst = items.some((a) => alertLevel(a.event) === "warn") ? "warn" : items.some((a) => alertLevel(a.event) === "watch") ? "watch" : "advisory";
-  const added = Object.keys(alertThreats()).map((k) => THREATS[k].label.toLowerCase());
-  return `<div class="banner ${worst}" role="status">
-    <div class="banner-head"><strong>${plural(items.length, "active alert")} for ${esc(state.location.label)}</strong>
-      <button type="button" class="link-btn" data-action="refresh">Check again</button></div>
-    <ul class="alert-list">${items.map((a) => `
-      <li class="alert-item ${alertLevel(a.event)}">
-        <div class="alert-event">${esc(a.event)}</div>
-        <div class="alert-meta">${a.ends ? `Until ${esc(fmtTime(a.ends))}. ` : ""}${esc(a.sender)}</div>
-      </li>`).join("")}</ul>
-    ${hazardSteps(items)}
-    ${added.length ? `<p class="banner-added">Your kit now includes extra supplies for ${added.join(" and ")}.${r.name !== "list" ? ` <a href="#/list">See them</a>` : ""}</p>` : ""}
-    <p class="alert-meta">${alertMeta()}</p>
-  </div>`;
-}
+const worstLevel = (items) => (items.some((a) => alertLevel(a.event) === "warn") ? "warn" : items.some((a) => alertLevel(a.event) === "watch") ? "watch" : "advisory");
 
 // Which hazards the active alerts point to (each alert -> first matching hazard),
 // and whether any of them is a Warning (act now) or only a Watch/Advisory (get ready).
@@ -734,8 +792,8 @@ function activeHazards(items) {
 
 // <details> is a built-in show/hide box: no JavaScript needed to open or close it.
 // Open for warnings, closed for watches and advisories.
-function hazardSteps(items) {
-  return activeHazards(items).map(({ h, warn }) => `
+function hazardSteps(items, onlyWarnings) {
+  return activeHazards(items).filter((x) => !onlyWarnings || x.warn).map(({ h, warn }) => `
     <details class="steps ${warn ? "now" : ""}" ${warn ? "open" : ""}>
       <summary>${warn ? "Do this now" : "If it hits"}: ${esc(h.label)}</summary>
       <ol>${h.steps.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
@@ -743,132 +801,246 @@ function hazardSteps(items) {
     </details>`).join("");
 }
 
-// No alerts: one quiet line on the answer screen, nothing anywhere else.
-function quietStatus() {
-  if (!state.location || liveAlerts().length) return "";
-  const when = state.alerts && state.alerts.fetchedAt ? fmtTime(state.alerts.fetchedAt) : "";
-  const label = esc(state.location.label);
-  let msg = "";
-  if (alertStatus === "loading") msg = "Checking alerts…";
-  else if (alertStatus === "offline") msg = when ? `Offline. No alerts for ${label} as of ${when}.` : "Offline. Connect to check for alerts.";
-  else if (alertStatus === "error") msg = "Couldn't reach the National Weather Service.";
-  else if (alertStatus === "outside") msg = "Weather alerts only cover the US.";
-  else if (when) msg = `No active alerts for ${label}. Checked ${when}.`;
-  return msg ? `<p class="quiet">${msg} <button type="button" class="link-btn" data-action="refresh">Check again</button></p>` : "";
+// Home: a loud card only when an alert is active. Warning steps show right here.
+function homeAlert() {
+  const items = liveAlerts();
+  if (!items.length || !state.location) return "";
+  const lvl = worstLevel(items);
+  const top = items.find((a) => alertLevel(a.event) === lvl) || items[0];
+  return `<section class="banner ${lvl}" aria-labelledby="homeAlertTitle">
+    <div class="banner-top">${icon("alert")}<div>
+      <p class="banner-kicker">${plural(items.length, "active alert")} for ${esc(state.location.label)}</p>
+      <h2 id="homeAlertTitle" class="alert-event">${esc(top.event)}${items.length > 1 ? ` <span class="more">+${items.length - 1} more</span>` : ""}</h2>
+    </div></div>
+    ${hazardSteps(items, true)}
+    ${alertStatus && alertStatus !== "loading" ? `<p class="alert-meta">${alertMeta()}</p>` : ""}
+    <a class="banner-link" href="#/alerts">See all alerts and what to do</a>
+  </section>`;
+}
+
+/* ---------- intro: three slides on first launch ---------- */
+
+const INTRO = [
+  { art: "shelf", title: "Know exactly what to get", text: "Tell Ready who's at home. It works out the water, food and gear, in real store pack sizes." },
+  { art: "wallet", title: "Spread the cost", text: "No need to spend $300 at once. Ready splits it over your paychecks, most urgent things first." },
+  { art: "storm", title: "Ready when weather turns", text: "Live National Weather Service alerts add what you'd need and tell you what to do." },
+];
+
+// Illustrations drawn in SVG (shapes only, no image files).
+function art(kind) {
+  const A = {
+    shelf: `<rect x="40" y="150" width="200" height="10" rx="5" fill="#fff" opacity=".9"/>
+      <rect x="58" y="82" width="44" height="68" rx="10" fill="#38bdf8"/><rect x="70" y="70" width="20" height="14" rx="4" fill="#0284c7"/><path d="M66 100h28" stroke="#e0f2fe" stroke-width="5" stroke-linecap="round"/>
+      <rect x="110" y="104" width="34" height="46" rx="6" fill="#fb923c"/><rect x="110" y="104" width="34" height="9" fill="#ea580c"/><rect x="110" y="141" width="34" height="9" fill="#ea580c"/>
+      <rect x="150" y="98" width="52" height="52" rx="10" fill="#fff"/><path d="M170 112h12v10h10v12h-10v10h-12v-10h-10v-12h10z" fill="#e11d74"/>
+      <rect x="208" y="120" width="18" height="30" rx="5" fill="#facc15"/><path d="M211 120l2-10h8l2 10z" fill="#fde68a"/>
+      <circle cx="226" cy="60" r="16" fill="#facc15"/><circle cx="58" cy="50" r="8" fill="#fff" opacity=".5"/>`,
+    wallet: `<rect x="62" y="76" width="140" height="92" rx="16" fill="#fb923c"/><rect x="62" y="76" width="140" height="26" rx="12" fill="#ea580c"/>
+      <rect x="150" y="110" width="62" height="34" rx="12" fill="#fff"/><circle cx="168" cy="127" r="7" fill="#fb923c"/>
+      <g fill="#facc15" stroke="#ca8a04" stroke-width="3"><ellipse cx="96" cy="66" rx="22" ry="8"/><ellipse cx="96" cy="56" rx="22" ry="8"/><ellipse cx="96" cy="46" rx="22" ry="8"/></g>
+      <rect x="196" y="36" width="48" height="44" rx="8" fill="#fff"/><rect x="196" y="36" width="48" height="12" rx="6" fill="#e11d74"/><path d="M206 60h8M222 60h8M206 70h8" stroke="#6d28d9" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="48" cy="120" r="7" fill="#fff" opacity=".5"/>`,
+    storm: `<path d="M74 108a30 30 0 0 1 26-46 38 38 0 0 1 72 6 26 26 0 0 1 4 52H82a20 20 0 0 1-8-12z" fill="#fff"/>
+      <path d="M132 112l-18 30h16l-8 28 28-38h-16l10-20z" fill="#facc15" stroke="#ca8a04" stroke-width="3" stroke-linejoin="round"/>
+      <rect x="182" y="96" width="56" height="94" rx="12" fill="#1e1b4b"/><rect x="188" y="106" width="44" height="74" rx="6" fill="#fff"/>
+      <rect x="192" y="112" width="36" height="22" rx="5" fill="#e11d48"/><path d="M198 120h24M198 127h14" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <path d="M194 146h32M194 156h24M194 166h28" stroke="#c4b5fd" stroke-width="4" stroke-linecap="round"/>
+      <path d="M60 150l-6 14M84 150l-6 14M108 150l-6 14" stroke="#7dd3fc" stroke-width="4" stroke-linecap="round"/>`,
+  };
+  return `<svg class="art" viewBox="0 0 280 200" aria-hidden="true" focusable="false"><circle cx="140" cy="108" r="92" fill="rgba(255,255,255,.12)"/>${A[kind]}</svg>`;
+}
+
+function screenIntro(n) {
+  const i = Math.min(INTRO_STEPS, n) - 1;
+  const s = INTRO[i];
+  return `<section class="intro">
+    <div class="intro-top"><span class="brand-mini light">${brandMark()} Ready</span>
+      <button type="button" class="link-btn light" data-action="intro-done">Skip</button></div>
+    ${art(s.art)}
+    <h1 tabindex="-1">${s.title}</h1>
+    <p>${s.text}</p>
+    <div class="dots" aria-hidden="true">${INTRO.map((_, k) => `<span class="dot ${k === i ? "on" : ""}"></span>`).join("")}</div>
+    <p class="sr-only">Slide ${i + 1} of ${INTRO_STEPS}</p>
+    ${i < INTRO_STEPS - 1
+      ? `<a class="btn big white" href="#/intro/${i + 2}">Next</a>`
+      : `<button type="button" class="btn big white" data-action="intro-done">Get started</button>`}
+  </section>`;
 }
 
 /* ---------- setup: one question per screen ---------- */
 
+function placeForm() {
+  const status = locNote ? locNote.msg : state.location ? `Using <strong>${esc(state.location.label)}</strong>.` : "";
+  return `<form class="loc-form" id="locForm">
+      <label class="sr-only" for="locInput">City or ZIP code</label>
+      <input type="text" id="locInput" placeholder="City or ZIP code" autocomplete="postal-code" enterkeyhint="search" value="${esc(locDraft)}">
+      <button type="submit" class="btn" ${locBusy ? "disabled" : ""}>Find</button>
+    </form>
+    <button type="button" class="link-btn" data-action="geo">${icon("pin")} Use my location</button>
+    <p class="loc-status ${locNote && locNote.err ? "is-error" : ""}" aria-live="polite">${status}</p>
+    <p class="hint">Place search by <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener">Nominatim</a>, data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>`;
+}
+
 function screenSetup(n) {
-  const dots = Array.from({ length: SETUP_STEPS }, (_, i) => `<span class="dot ${i < n ? "on" : ""}"></span>`).join("");
-  const progress = `<div class="progress"><span>Step ${n} of ${SETUP_STEPS}</span><span class="dots" aria-hidden="true">${dots}</span></div>`;
+  n = Math.min(SETUP_STEPS, n);
   const humans = state.people.adults + state.people.older + state.people.kids + state.people.babies;
   const petsTotal = Object.values(state.pets).reduce((a, b) => a + b, 0);
-  const leftBtn = n === 1
-    ? (state.setupDone ? `<a class="btn btn-quiet big" href="#/home">Cancel</a>` : `<span></span>`)
-    : `<a class="btn btn-quiet big" href="#/setup/${n - 1}">Back</a>`;
-  const nav = (right) => `<div class="nav">${leftBtn}${right}</div>`;
-
-  if (n === 1) {
-    return `<section class="screen">${progress}
-      <h1 tabindex="-1">Who's in your household?</h1>
-      <p class="lede">Adults, kids and babies each need different things.</p>
-      <ul class="counters">${Object.entries(PEOPLE).map(([k, p]) => counterRow("people", k, p.label, p.note, state.people[k])).join("")}</ul>
-      ${humans ? "" : `<p class="hint">Add at least one person to go on.</p>`}
-      ${nav(humans ? `<a class="btn big" href="#/setup/2">Next</a>` : `<button type="button" class="btn big" disabled>Next</button>`)}
-    </section>`;
-  }
-  if (n === 2) {
-    return `<section class="screen">${progress}
-      <h1 tabindex="-1">Any pets?</h1>
-      <p class="lede">Their water and food get added to your kit.</p>
-      <ul class="counters">${Object.entries(PETS).map(([k, p]) => counterRow("pets", k, p.label, p.note, state.pets[k])).join("")}</ul>
-      ${nav(`<a class="btn big" href="#/setup/3">${petsTotal ? "Next" : "No pets"}</a>`)}
-    </section>`;
-  }
-  if (n === 3) {
-    const status = locNote ? locNote.msg : state.location ? `Using <strong>${esc(state.location.label)}</strong>.` : "";
-    return `<section class="screen">${progress}
-      <h1 tabindex="-1">Where do you live?</h1>
-      <p class="lede">Ready checks the National Weather Service for alerts there and adds what you'd need. You can skip this.</p>
-      <form class="loc-form" id="locForm">
-        <label class="sr-only" for="locInput">City or ZIP code</label>
-        <input type="text" id="locInput" placeholder="City or ZIP code" autocomplete="postal-code" enterkeyhint="search" value="${esc(locDraft)}">
-        <button type="submit" class="btn" ${locBusy ? "disabled" : ""}>Find</button>
-      </form>
-      <button type="button" class="link-btn" data-action="geo">Use my location</button>
-      <p class="loc-status ${locNote && locNote.err ? "is-error" : ""}" aria-live="polite">${status}</p>
-      <p class="hint">Place search by <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener">Nominatim</a>, data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
-      ${nav(`<a class="btn big" href="#/setup/4">${state.location ? "Next" : "Skip for now"}</a>`)}
-    </section>`;
-  }
-  return `<section class="screen">${progress}
-    <h1 tabindex="-1">What kind of kit?</h1>
-    <div class="choices">
+  const backHref = n > 1 ? `#/setup/${n - 1}` : state.setupDone ? "#/home" : "#/intro/3";
+  const Q = {
+    1: ["Who's in your household?", "Adults, kids and babies each need different things."],
+    2: ["Any pets?", "Their water and food get added to your kit."],
+    3: ["Where do you live?", "Ready checks the National Weather Service for alerts there and adds what you'd need. You can skip this."],
+    4: ["What kind of kit?", "You can change this any time."],
+  }[n];
+  const body = {
+    1: () => `<ul class="counters">${Object.entries(PEOPLE).map(([k, p]) => counterRow("people", k, p.label, p.note, state.people[k])).join("")}</ul>
+      ${humans ? "" : `<p class="hint">Add at least one person to go on.</p>`}`,
+    2: () => `<ul class="counters">${Object.entries(PETS).map(([k, p]) => counterRow("pets", k, p.label, p.note, state.pets[k])).join("")}</ul>`,
+    3: () => placeForm(),
+    4: () => `<div class="choices">
       <button type="button" class="choice" data-action="kit" data-kit="home" aria-pressed="${state.kit === "home"}">
-        <strong>Home kit</strong><span>For riding things out where you live. Starts at ${DAY_LABELS[DEFAULT_DAYS]}, and you can extend it.</span></button>
+        <span class="choice-ico t-water">${icon("house")}</span><span><strong>Home kit</strong><small>For riding things out where you live. Starts at ${DAY_LABELS[DEFAULT_DAYS]}, and you can extend it.</small></span></button>
       <button type="button" class="choice" data-action="kit" data-kit="bag" aria-pressed="${state.kit === "bag"}">
-        <strong>Go-bag</strong><span>What you grab if you have to leave. ${DAY_LABELS[DEFAULT_DAYS]}, lighter things you can carry.</span></button>
-    </div>
-    ${nav(`<button type="button" class="btn big" data-action="finish">Show my kit</button>`)}
+        <span class="choice-ico t-power">${icon("bag")}</span><span><strong>Go-bag</strong><small>What you grab if you have to leave. ${DAY_LABELS[DEFAULT_DAYS]}, lighter things you can carry.</small></span></button>
+    </div>`,
+  }[n]();
+  const next = {
+    1: humans ? `<a class="btn big" href="#/setup/2">Next</a>` : `<button type="button" class="btn big" disabled>Next</button>`,
+    2: `<a class="btn big" href="#/setup/3">${petsTotal ? "Next" : "No pets"}</a>`,
+    3: `<a class="btn big" href="#/setup/4">${state.location ? "Next" : "Skip for now"}</a>`,
+    4: `<button type="button" class="btn big" data-action="finish">Show my kit</button>`,
+  }[n];
+  return `<section class="setup">
+    <header class="setup-head">
+      <div class="setup-row">
+        <a class="back light" href="${backHref}">${icon("back")}<span class="sr-only">${n === 1 && state.setupDone ? "Cancel" : "Back"}</span></a>
+        <span class="step">Step ${n} of ${SETUP_STEPS}</span>
+      </div>
+      <div class="bar" aria-hidden="true"><i style="width:${(n / SETUP_STEPS) * 100}%"></i></div>
+      <h1 tabindex="-1">${Q[0]}</h1>
+      <p>${Q[1]}</p>
+    </header>
+    <div class="sheet">${body}</div>
+    <div class="setup-next">${next}</div>
   </section>`;
 }
 
-/* ---------- answer screen ---------- */
+/* ---------- home ---------- */
 
 function screenHome(kit) {
+  const total = kit.lines.length;
+  const done = kit.lines.filter((l) => state.have[l.id]).length;
   const plan = buildPlan(kit);
   const sts = UPKEEP.map(upkeepStatus);
   const late = sts.filter((s) => s.cls === "late").length;
   const soon = sts.filter((s) => s.cls === "soon").length;
-  const unset = sts.filter((s) => s.cls === "unset").length;
-  const upkeepSub = late ? `<span class="row-sub warn">${plural(late, "check")} overdue</span>`
-    : soon ? `<span class="row-sub">${plural(soon, "check")} due soon</span>`
-    : unset === sts.length ? `<span class="row-sub">Track when things expire</span>`
-    : `<span class="row-sub">All up to date</span>`;
-  const extend = state.kit === "home" && kit.lines.length
+  const fresh = late ? `<span class="warn-text">${plural(late, "check")} overdue</span>` : soon ? `${plural(soon, "check")} due soon`
+    : sts.every((s) => s.cls === "unset") ? "Track when things expire" : "All up to date";
+  const extend = state.kit === "home" && total
     ? (state.days < EXTEND_DAYS
-        ? `<button type="button" class="btn btn-quiet" data-action="days" data-days="${EXTEND_DAYS}">Make it ${DAY_LABELS[EXTEND_DAYS]}</button>`
-        : `<button type="button" class="btn btn-quiet" data-action="days" data-days="${DEFAULT_DAYS}">Back to ${DAY_LABELS[DEFAULT_DAYS]}</button>`)
+        ? `<button type="button" class="chip-btn" data-action="days" data-days="${EXTEND_DAYS}">Make it ${DAY_LABELS[EXTEND_DAYS]}</button>`
+        : `<button type="button" class="chip-btn" data-action="days" data-days="${DEFAULT_DAYS}">Back to ${DAY_LABELS[DEFAULT_DAYS]}</button>`)
     : "";
-  const rows = kit.lines.length ? `
-    <nav class="rows" aria-label="Details">
-      <a class="row" href="#/list"><span class="row-title">See the list</span>
-        <span class="row-sub">${kit.totals.itemsLeft} of ${kit.totals.itemsAll} items left to buy</span><span class="chev" aria-hidden="true">›</span></a>
-      <a class="row" href="#/plan"><span class="row-title">Spread the cost</span>
-        <span class="row-sub">${plan.total > 0 ? `Over ${plural(state.paychecks, "paycheck")}, about ${roundMoney(plan.target)} each` : "Nothing left to buy"}</span><span class="chev" aria-hidden="true">›</span></a>
-      <a class="row" href="#/upkeep"><span class="row-title">Keep it fresh</span>
-        ${upkeepSub}<span class="chev" aria-hidden="true">›</span></a>
-    </nav>` : "";
-  return `<section class="screen">
-    <h1 class="sr-only" tabindex="-1">Your kit</h1>
-    <div class="tag">
-      <div class="tag-band" aria-hidden="true"></div>
-      <div class="tag-body">
-        <p class="tag-for">${state.kit === "bag" ? "Go-bag" : "Home kit"}, ${DAY_LABELS[kit.days] || plural(kit.days, "day")}, for ${esc(describeHousehold())}</p>
-        <p class="answer" id="answer">${headline(kit)}</p>
-        ${extend}
-      </div>
+  const tiles = activeSections(kit).map((sec) => {
+    const st = sectionStats(kit, sec);
+    return `<a class="tile t-${sec.slug}" href="#/cat/${sec.slug}">
+      ${icon(sec.icon, "ico tile-ico")}
+      <strong>${sec.short}</strong>
+      <span>${st.left ? `${st.left} of ${st.total} left` : "All set"}</span>
+      <span class="tile-bar" aria-hidden="true"><i style="width:${st.total ? Math.round((st.done / st.total) * 100) : 0}%"></i></span>
+    </a>`;
+  }).join("");
+  return `<section class="screen home">
+    <div class="home-top">
+      <span class="brand-mini">${brandMark()} Ready</span>
+      <a class="place-pill" href="#/alerts">${icon("pin")}<span>${state.location ? esc(state.location.label) : "Add your place"}</span></a>
     </div>
-    ${rows}
-    <p class="links"><a href="#/tune">Tune for your area</a><a href="#/setup/1">Edit household</a>
-      ${kit.lines.length ? `<button type="button" class="link-btn" data-action="share">Share this kit</button>` : ""}
-      ${installPrompt && !isStandalone() ? `<button type="button" class="link-btn" data-action="install">Install app</button>` : ""}</p>
-    ${shareNote ? `<div class="share-note" role="status">${shareNote.msg}${shareNote.link ? `
-      <label class="sr-only" for="shareLink">Share link</label><input type="text" id="shareLink" readonly value="${esc(shareNote.link)}">` : ""}</div>` : ""}
-    ${quietStatus()}
-    <p class="quiet">A planning tool, not official guidance. In an emergency, follow local officials.</p>
+    <h1 class="hello" tabindex="-1">Hello!<span>Let's get your ${state.kit === "bag" ? "go-bag" : "home kit"} ready.</span></h1>
+    ${homeAlert()}
+    <div class="answer-card">
+      <p class="answer-for">${kindLabel()}, ${daysLabel(kit.days)}, for ${esc(describeHousehold())}</p>
+      <p class="answer" id="answer">${headline(kit)}</p>
+      ${total ? `<div class="meter" role="img" aria-label="${done} of ${total} items in your kit"><i style="width:${Math.round((done / total) * 100)}%"></i></div>
+      <p class="answer-progress">${done} of ${total} items in your kit</p>` : ""}
+      ${extend}
+    </div>
+    ${total ? `<div class="sec-head"><h2>Your kit</h2><a href="#/list">See all</a></div>
+    <div class="tiles">${tiles}</div>
+    <div class="sec-head"><h2>Next steps</h2></div>
+    <div class="cards2">
+      <a class="mini-card" href="#/budget"><span class="mini-ico t-tools">${icon("wallet")}</span><strong>Spread the cost</strong>
+        <span>${plan.total > 0 ? `About ${roundMoney(plan.target)} a paycheck` : "Nothing left to buy"}</span></a>
+      <a class="mini-card" href="#/upkeep"><span class="mini-ico t-family">${icon("calendar")}</span><strong>Keep it fresh</strong><span>${fresh}</span></a>
+    </div>
+    <div class="action-row">
+      <button type="button" class="pill-btn" data-action="share">${icon("share")} Share this kit</button>
+      ${installPrompt && !isStandalone() ? `<button type="button" class="pill-btn" data-action="install">${icon("install")} Install app</button>` : ""}
+    </div>
+    ${shareBox()}` : ""}
+    <p class="fine">A planning tool, not official guidance. In an emergency, follow local officials.</p>
   </section>`;
 }
 
-/* ---------- details screens ---------- */
-
-// A category opens by hand, or on its own when a live alert added items to it.
-function isOpen(cat) {
-  if (state.openCats[cat] !== undefined) return state.openCats[cat];
-  return cat === "For your area" && Object.keys(alertThreats()).length > 0;
+function shareBox() {
+  if (!shareNote) return "";
+  return `<div class="share-note" role="status">${shareNote.msg}${shareNote.link ? `
+    <label class="sr-only" for="shareLink">Share link</label><input type="text" id="shareLink" readonly value="${esc(shareNote.link)}">` : ""}</div>`;
 }
 
+/* ---------- my kit: every section, progress, print and copy ---------- */
+
+function screenList(kit) {
+  if (!kit.lines.length) return `<section class="screen">${pageHead({ title: "My kit" })}<p class="lede">Add a person or pet first and your kit shows up here. <a href="#/setup/1">Set up your household</a></p></section>`;
+  const total = kit.lines.length;
+  const done = kit.lines.filter((l) => state.have[l.id]).length;
+  const pct = Math.round((done / total) * 100);
+  const R = 34, C = 2 * Math.PI * R;
+  const rows = activeSections(kit).map((sec) => {
+    const st = sectionStats(kit, sec);
+    return `<a class="row-card" href="#/cat/${sec.slug}">
+      <span class="row-ico t-${sec.slug}">${icon(sec.icon)}</span>
+      <span class="row-main"><strong>${sec.cat}</strong>
+        <span>${st.left ? `${st.left} of ${st.total} left · ${roundMoney(st.cost)}` : "All set"}</span>
+        <span class="row-bar t-${sec.slug}" aria-hidden="true"><i style="width:${Math.round((st.done / st.total) * 100)}%"></i></span></span>
+      ${icon("chevron", "ico chev")}
+    </a>`;
+  }).join("");
+  return `<section class="screen">
+    ${pageHead({ title: "My kit", sub: `${kindLabel()}, ${daysLabel(kit.days)}, for ${esc(describeHousehold())}` })}
+    <div class="progress-card">
+      <svg class="ring" viewBox="0 0 80 80" aria-hidden="true" focusable="false">
+        <circle cx="40" cy="40" r="${R}" class="ring-bg"/>
+        <circle cx="40" cy="40" r="${R}" class="ring-fg" stroke-dasharray="${(C * pct) / 100} ${C}" transform="rotate(-90 40 40)"/>
+        <text x="40" y="45" text-anchor="middle">${pct}%</text></svg>
+      <div><strong>${done} of ${total} items</strong><span>${kit.totals.itemsLeft ? `${kit.totals.itemsLeft} left to buy, about ${roundMoney(kit.totals.cost)}` : "Nothing left to buy"}</span>
+        <span class="hint">Tap a section, then tick what you already have.</span></div>
+    </div>
+    <div class="row-list">${rows}</div>
+    <div class="action-row">
+      <button type="button" class="pill-btn" data-action="print">${icon("print")} Print checklist</button>
+      <button type="button" class="pill-btn" data-action="copy">${icon("copy")} Copy shopping list</button>
+    </div>
+    ${printSheet(kit)}
+  </section>`;
+}
+
+// The whole checklist, hidden on screen and shown only when printing.
+// Amazon's rules don't allow affiliate links on paper, so none are printed.
+function printSheet(kit) {
+  const secs = activeSections(kit);
+  return `<div class="print-only print-sheet">
+    <p><strong>Ready kit checklist</strong>: ${kindLabel().toLowerCase()}, ${daysLabel(kit.days)}, for ${esc(describeHousehold())}.</p>
+    <p>Printed ${new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}. Make your own at ${SITE_URL}</p>
+    ${secs.map((sec) => `<h2>${sec.cat}</h2><ul>${kit.lines.filter((l) => l.cat === sec.cat).map((l) => `
+      <li><span class="box">${state.have[l.id] ? "✓" : ""}</span><strong>${esc(l.name)}</strong>: ${esc(buyText(l))}${l.reminder ? "" : ` (${roundMoney(l.cost)})`}</li>`).join("")}</ul>`).join("")}
+    <p class="small">Quantities follow Ready.gov, Red Cross, USDA and ASPCA guidance where they give numbers. Prices are rough estimates.</p>
+  </div>`;
+}
+
+/* ---------- one section of the kit ---------- */
+
+// A list item. Shop links go straight to Amazon (Amazon requires that), never on medicine,
+// formula, pet food, reminders or things you already have.
 function itemRow(l) {
   const have = !!state.have[l.id];
   const buy = buyText(l);
@@ -876,93 +1048,163 @@ function itemRow(l) {
     ? `<label class="price">$<input type="number" min="0" step="0.5" value="${priceOf(l.price)}" data-price="${l.price}" aria-label="Price per ${esc(l.unit)} for ${esc(l.name)}"> each</label>`
     : "";
   const url = have ? "" : shopUrl(l);
-  const shop = url ? `<a class="shop" href="${url}" target="_blank" rel="${affiliateOn() ? "sponsored noopener" : "noopener"}" data-shop="${l.id}">Find on Amazon<span class="sr-only"> (opens Amazon)</span></a>` : "";
-  const cost = l.reminder ? `<span>No cost</span>` : `<strong>${roundMoney(l.cost)}</strong>${price}${shop}`;
+  const shop = url ? `<a class="shop" href="${url}" target="_blank" rel="${affiliateOn() ? "sponsored noopener" : "noopener"}" data-shop="${l.id}">${icon("cart")} Find on Amazon<span class="sr-only"> (opens Amazon)</span></a>` : "";
   return `<div class="item ${have ? "is-have" : ""} ${l.reminder ? "is-reminder" : ""}">
-    <input type="checkbox" data-have="${l.id}" ${have ? "checked" : ""} aria-label="${l.reminder ? "Done" : "Already have"}: ${esc(l.name)}">
-    <div>
+    <label class="tick"><input type="checkbox" data-have="${l.id}" ${have ? "checked" : ""}><span class="tick-box" aria-hidden="true">${icon("check")}</span>
+      <span class="sr-only">${l.reminder ? "Done" : "Already have"}: ${esc(l.name)}</span></label>
+    <div class="item-main">
       <div class="item-name">${esc(l.name)}${l.flag === "alert" ? `<span class="item-flag">Alert</span>` : ""}</div>
       <div class="item-buy">${esc(buy)}</div>
       <div class="item-why">${esc(l.why)}${l.extra ? " " + esc(l.extra) : ""}${sourceLink(l.src)}</div>
       ${l.est ? `<div class="item-est">Amount is our estimate. No official source gives a number.</div>` : ""}
       ${state.showMath && l.math ? `<span class="item-math">${esc(l.math)}</span>` : ""}
+      <div class="item-foot"><span class="item-cost">${l.reminder ? "No cost" : `<strong>${roundMoney(l.cost)}</strong>`}</span>${price}${shop}</div>
     </div>
-    <div class="item-cost">${cost}</div>
   </div>`;
 }
 
-function screenList(kit) {
-  if (!kit.lines.length) return `<section class="screen">${back("#/home")}<h1 tabindex="-1">Your list</h1><p class="lede">Add a person or pet first and your list shows up here.</p></section>`;
-  const order = ["For your area", "Water and food", "Babies and pets", "First aid and health", "Light and power", "Tools and sanitation"];
-  const cats = order.map((c) => [c, kit.lines.filter((l) => l.cat === c)]).filter(([, ls]) => ls.length);
-  const area = cats.filter(([c]) => c === "For your area");
-  const rest = cats.filter(([c]) => c !== "For your area");
-  const ordered = Object.keys(kit.fromAlert).length ? [...area, ...rest] : [...rest, ...area]; // alert items first
-  return `<section class="screen">
-    ${back("#/home")}
-    <h1 tabindex="-1">Your list</h1>
-    <div class="print-only print-head">
-      <p><strong>Ready kit checklist</strong>: ${state.kit === "bag" ? "go-bag" : "home kit"}, ${DAY_LABELS[kit.days] || plural(kit.days, "day")}, for ${esc(describeHousehold())}.</p>
-      <p>Printed ${new Date().toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}. Make your own at ${SITE_URL}</p>
-    </div>
-    <p class="lede">${kit.totals.itemsLeft} left to buy, about ${roundMoney(kit.totals.cost)}. Tick what you already have and it drops out of the total.</p>
-    <p class="disclosure">${affiliateOn()
+function screenCat(kit, slug) {
+  const sec = SECTIONS.find((s) => s.slug === slug);
+  if (!sec || !kit.lines.some((l) => l.cat === sec.cat)) { go("list"); return ""; }
+  const st = sectionStats(kit, sec);
+  const lines = st.lines;
+  const hasLinks = lines.some((l) => !state.have[l.id] && shopUrl(l));
+  return `<section class="screen cat-page">
+    ${pageHead({ title: sec.cat, sub: st.left ? `${st.left} of ${st.total} left · about ${roundMoney(st.cost)}` : "All set", back: "#/list", tone: sec.slug, ico: sec.icon })}
+    ${hasLinks || !affiliateOn() ? `<p class="disclosure">${affiliateOn()
       ? `<strong>How Ready stays free:</strong> if you buy through a "Find on Amazon" link, Ready earns a small commission at no extra cost to you. As an Amazon Associate I earn from qualifying purchases. Prices here are Ready's rough estimates, not store prices.`
-      : `Prices here are Ready's rough estimates, not store prices.`}</p>
+      : `Prices here are Ready's rough estimates, not store prices.`}</p>` : ""}
     <div class="toolbar">
       <label class="toggle"><input type="checkbox" id="showMath" ${state.showMath ? "checked" : ""}> Show the math</label>
       <label class="toggle"><input type="checkbox" id="editPrices" ${state.editPrices ? "checked" : ""}> Edit prices</label>
-    </div>
-    ${ordered.map(([c, ls]) => {
-      const open = isOpen(c);
-      return `<div class="cat ${c === "For your area" ? "area" : ""}">
-        <button type="button" class="cat-head" data-action="cat" data-cat="${esc(c)}" aria-expanded="${open}">
-          <span class="cat-name">${c}</span><span class="cat-meta">${ls.filter((l) => !state.have[l.id]).length} left</span><span class="chev" aria-hidden="true">›</span>
-        </button>
-        <div class="cat-body" ${open ? "" : "hidden"}>${ls.map(itemRow).join("")}</div>
-      </div>`;
-    }).join("")}
-    <div class="kit-actions">
-      <button type="button" class="link-btn" data-action="print">Print checklist</button>
-      <button type="button" class="link-btn" data-action="copy">Copy shopping list</button>
       ${state.editPrices ? `<button type="button" class="link-btn" data-action="reset-prices">Reset prices</button>` : ""}
     </div>
+    <div class="items">${lines.map(itemRow).join("")}</div>
   </section>`;
 }
 
-function screenPlan(kit) {
+/* ---------- budget ---------- */
+
+function screenBudget(kit) {
   const plan = buildPlan(kit);
+  const parts = activeSections(kit).map((sec) => ({ sec, cost: sectionStats(kit, sec).cost })).filter((p) => p.cost > 0);
+  const total = parts.reduce((a, p) => a + p.cost, 0);
+  const R = 62, C = 2 * Math.PI * R;
+  let off = 0;
+  const segs = parts.map((p) => {
+    const len = (p.cost / total) * C;
+    const seg = `<circle cx="80" cy="80" r="${R}" class="seg-${p.sec.slug}" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 80 80)"/>`;
+    off += len;
+    return seg;
+  }).join("");
   return `<section class="screen">
-    ${back("#/home")}
-    <h1 tabindex="-1">Spread the cost</h1>
-    <p class="lede">${plan.total > 0 ? `Don't have ${roundMoney(plan.total)} right now? Spread it out. The most urgent things come first: water, food and anything a live alert added.` : "Nothing left to buy. You're set."}</p>
-    <div class="plan-controls">
-      <span>Split over</span>
+    ${pageHead({ title: "Budget", sub: plan.total > 0 ? `About ${roundMoney(plan.total)} left to buy` : "Nothing left to buy. You're set." })}
+    ${total > 0 ? `<div class="donut-card">
+      <svg class="donut" viewBox="0 0 160 160" role="img" aria-label="Where the money goes">
+        <circle cx="80" cy="80" r="${R}" class="donut-bg"/>${segs}
+        <text x="80" y="78" text-anchor="middle" class="donut-num">${roundMoney(total)}</text>
+        <text x="80" y="98" text-anchor="middle" class="donut-sub">left to buy</text></svg>
+      <ul class="legend">${parts.map((p) => `<li><span class="sw t-${p.sec.slug}" aria-hidden="true"></span><span>${p.sec.short}</span><strong>${roundMoney(p.cost)}</strong></li>`).join("")}</ul>
+    </div>
+    <div class="card">
+      <h2>Spread it over paychecks</h2>
+      <p class="hint">Don't have it all right now? The most urgent things come first: water, food and anything a live alert added.</p>
       <div class="seg" role="group" aria-label="Number of paychecks">
         ${PAYCHECK_OPTIONS.map((n) => `<button type="button" data-action="pay" data-pay="${n}" aria-pressed="${state.paychecks === n}">${n}</button>`).join("")}
       </div>
-      <span>${state.paychecks === 1 ? "paycheck" : "paychecks"}</span>
+      <p class="hint">${state.paychecks === 1 ? "One trip" : `${state.paychecks} paychecks`}, about ${roundMoney(plan.target)} each.</p>
     </div>
     ${plan.trips.map((tr, i) => `
       <div class="trip">
         <div class="trip-head"><h2>${plan.trips.length === 1 ? "One trip" : `Paycheck ${i + 1}`}</h2><span class="trip-total">${roundMoney(tr.total)}</span></div>
-        <ul>${tr.items.map((it) => `<li>${esc(it.name)} <span>${esc(it.buy || `${it.packs} × ${it.unit}`)}, ${roundMoney(it.cost)}</span></li>`).join("")}</ul>
-      </div>`).join("")}
+        <ul>${tr.items.map((it) => `<li><span>${esc(it.name)}</span><span class="muted">${esc(it.buy || `${it.packs} × ${it.unit}`)}, ${roundMoney(it.cost)}</span></li>`).join("")}</ul>
+      </div>`).join("")}` : ""}
+  </section>`;
+}
+
+/* ---------- alerts ---------- */
+
+function screenAlerts(kit) {
+  const rank = { warn: 0, watch: 1, advisory: 2 };
+  const items = [...liveAlerts()].sort((a, b) => rank[alertLevel(a.event)] - rank[alertLevel(b.event)]); // warnings first
+  const added = Object.keys(alertThreats()).map((k) => THREATS[k].label.toLowerCase());
+  const placeCard = `<div class="card place-card">
+    <span class="row-ico t-area">${icon("pin")}</span>
+    <div><strong>${state.location ? esc(state.location.label) : "No place set"}</strong>
+      <span class="hint">${state.location ? alertMeta() : "Add where you live to get live National Weather Service alerts."}</span></div>
+    <a class="link-btn" href="#/place">${state.location ? "Change" : "Add"}</a>
+  </div>`;
+  let body = "";
+  if (state.location && items.length) {
+    body = `<section class="banner ${worstLevel(items)}">
+      <ul class="alert-list">${items.map((a) => `
+        <li class="alert-item ${alertLevel(a.event)}">
+          <div class="alert-event">${esc(a.event)}</div>
+          <div class="alert-meta">${a.ends ? `Until ${esc(fmtTime(a.ends))}. ` : ""}${esc(a.sender)}</div>
+        </li>`).join("")}</ul>
+      ${hazardSteps(items)}
+      ${added.length ? `<p class="banner-added">Your kit now includes extra supplies for ${added.join(" and ")}. <a href="#/cat/area">See them</a></p>` : ""}
+      <p class="alert-meta">${alertMeta()}</p>
+    </section>`;
+  } else if (state.location) {
+    body = `<div class="clear-card">
+      <span class="clear-ico">${icon(alertStatus === "error" || alertStatus === "outside" ? "info" : "check")}</span>
+      <h2>${alertStatus === "loading" ? "Checking…" : alertStatus === "error" || alertStatus === "outside" || alertStatus === "offline" ? "Can't check right now" : "All clear"}</h2>
+      <p>${alertStatus ? alertMeta() : `No active alerts for ${esc(state.location.label)}. ${alertMeta()}`}</p>
+    </div>`;
+  }
+  return `<section class="screen">
+    ${pageHead({ title: "Alerts", sub: "Live from the National Weather Service" })}
+    ${placeCard}
+    ${body}
+    ${state.location ? `<div class="action-row"><button type="button" class="pill-btn" data-action="refresh">${icon("refresh")} Check again</button>
+      <a class="pill-btn" href="#/tune">${icon("sliders")} What your area faces</a></div>` : ""}
+  </section>`;
+}
+
+function screenPlace() {
+  return `<section class="screen">
+    ${pageHead({ title: "Where you live", sub: "Used only to check weather alerts. It never leaves this device except to ask the weather service.", back: "#/alerts" })}
+    <div class="card">${placeForm()}</div>
+    <a class="btn big" href="#/alerts">Done</a>
+  </section>`;
+}
+
+/* ---------- more ---------- */
+
+function screenMore() {
+  const rows = [
+    ["#/setup/1", "users", "family", "Household", esc(describeHousehold())],
+    ["#/tune", "sliders", "tools", "Tune your kit", `${kindLabel()}, ${daysLabel(state.kit === "bag" ? DEFAULT_DAYS : state.days)}, area risks`],
+    ["#/upkeep", "calendar", "water", "Keep it fresh", "When to check water, food and batteries"],
+    ["share", "share", "aid", "Share this kit", "Send your plan to family"],
+    ["print", "print", "power", "Print checklist", "A paper copy for the fridge"],
+    ...(isStandalone() ? [] : [["#/about", "install", "area", "Install the app", "Opens offline, like a real app"]]),
+    ["#/about", "info", "plain", "About and sources", "Where the numbers come from, privacy"],
+  ];
+  return `<section class="screen">
+    ${pageHead({ title: "More" })}
+    <div class="menu">${rows.map(([to, ic, tone, title, sub]) => {
+      const inner = `<span class="row-ico t-${tone}">${icon(ic)}</span><span class="row-main"><strong>${title}</strong><span>${sub}</span></span>${icon("chevron", "ico chev")}`;
+      return to.startsWith("#") ? `<a class="row-card" href="${to}">${inner}</a>` : `<button type="button" class="row-card" data-action="${to}">${inner}</button>`;
+    }).join("")}</div>
+    ${shareBox()}
   </section>`;
 }
 
 function screenUpkeep() {
   return `<section class="screen">
-    ${back("#/home")}
-    <h1 tabindex="-1">Keep it fresh</h1>
-    <p class="lede">A kit only helps if it still works. Put in when you last checked each part and Ready tells you when it's due again.</p>
+    ${pageHead({ title: "Keep it fresh", sub: "A kit only helps if it still works. Put in when you last checked each part and Ready tells you when it's due.", back: "#/more" })}
     ${UPKEEP.map((u) => {
       const s = upkeepStatus(u);
-      return `<div class="upkeep-row">
-        <div><h2>${u.label}</h2><p class="upkeep-note">${u.note}${sourceLink(u.src)}</p></div>
-        <label><span class="sr-only">Last checked: ${u.label}</span><input type="date" data-upkeep="${u.id}" value="${state.upkeep[u.id] || ""}" max="${todayISO()}"></label>
-        <button type="button" class="btn btn-quiet" data-action="checked" data-checked="${u.id}">Checked today</button>
+      return `<div class="card upkeep-row">
+        <div class="upkeep-top"><span class="row-ico t-${{ water: "water", food: "power", batteries: "tools", meds: "aid", whole: "family" }[u.id]}">${icon(UPKEEP_ICON[u.id])}</span>
+          <div><h2>${u.label}</h2><p class="hint">${u.note}${sourceLink(u.src)}</p></div></div>
         <span class="pill ${s.cls}">${s.text}</span>
+        <div class="upkeep-ctrls">
+          <label><span class="sr-only">Last checked: ${u.label}</span><input type="date" data-upkeep="${u.id}" value="${state.upkeep[u.id] || ""}" max="${todayISO()}"></label>
+          <button type="button" class="btn quiet" data-action="checked" data-checked="${u.id}">Checked today</button>
+        </div>
       </div>`;
     }).join("")}
   </section>`;
@@ -972,9 +1214,8 @@ function screenTune() {
   const isBag = state.kit === "bag";
   const fa = alertThreats();
   return `<section class="screen">
-    ${back("#/home")}
-    <h1 tabindex="-1">Tune your kit</h1>
-    <div class="group">
+    ${pageHead({ title: "Tune your kit", back: "#/more" })}
+    <div class="card">
       <h2>Kit type</h2>
       <div class="seg" role="group" aria-label="Kit type">
         <button type="button" data-action="kit" data-kit="home" aria-pressed="${!isBag}">Home kit</button>
@@ -982,13 +1223,13 @@ function screenTune() {
       </div>
       <p class="hint">${isBag ? "A go-bag is what you grab if you have to leave. It covers 3 days and leaves out heavy stuff." : "A home kit is for riding things out where you live. The Red Cross suggests 2 weeks."}</p>
     </div>
-    <div class="group">
+    <div class="card">
       <h2>Days to cover</h2>
       <div class="seg" role="group" aria-label="Days to cover">
         ${DAY_OPTIONS.map((d) => `<button type="button" data-action="days" data-days="${d}" ${isBag ? "disabled" : ""} aria-pressed="${isBag ? d === DEFAULT_DAYS : state.days === d}">${DAY_LABELS[d]}</button>`).join("")}
       </div>
     </div>
-    <div class="group">
+    <div class="card">
       <h2>What your area usually faces</h2>
       <p class="hint">Pick any that apply. Live alerts get added on top of these.</p>
       <div class="chips">${Object.entries(THREATS).map(([k, t]) => {
@@ -996,46 +1237,11 @@ function screenTune() {
         return `<button type="button" class="chip ${fa[k] ? "from-alert" : ""}" data-action="threat" data-threat="${k}" aria-pressed="${on}" ${fa[k] ? `title="Switched on by the ${esc(fa[k])}"` : ""}>${t.label}</button>`;
       }).join("")}</div>
     </div>
-    <div class="group">
+    <div class="card">
       <h2>Where you live</h2>
-      <p class="hint" style="margin:0 0 8px">${state.location ? `Checking alerts for <strong>${esc(state.location.label)}</strong>.` : "Not set. Add it to get live weather alerts."}</p>
-      <a href="#/setup/3">${state.location ? "Change place" : "Add place"}</a>
+      <p class="hint">${state.location ? `Checking alerts for <strong>${esc(state.location.label)}</strong>.` : "Not set. Add it to get live weather alerts."}</p>
+      <a class="link-btn" href="#/place">${state.location ? "Change place" : "Add place"}</a>
     </div>
-  </section>`;
-}
-
-function screenShared(code) {
-  const shared = decodeShare(code);
-  if (!shared) {
-    return `<section class="screen">
-      <h1 tabindex="-1">That kit link didn't work</h1>
-      <p class="lede">It may have been cut off when it was copied. You can set up your own kit in about a minute.</p>
-      <a class="btn big" href="#/setup/1">Set up my kit</a>
-    </section>`;
-  }
-  const v = withState(shared, () => {
-    const kit = computeKit();
-    return { kit, who: describeHousehold(), answer: headline(kit) };
-  });
-  const items = v.kit.lines.filter((l) => !l.reminder);
-  return `<section class="screen">
-    <h1 tabindex="-1">A kit someone shared with you</h1>
-    <div class="tag">
-      <div class="tag-band" aria-hidden="true"></div>
-      <div class="tag-body">
-        <p class="tag-for">${shared.kit === "bag" ? "Go-bag" : "Home kit"}, ${DAY_LABELS[v.kit.days] || plural(v.kit.days, "day")}, for ${esc(v.who)}</p>
-        <p class="answer">${v.answer}</p>
-      </div>
-    </div>
-    <p class="lede">Use their household as a starting point, or set up your own.${state.setupDone ? " Using theirs replaces your household. Your checkmarks and dates stay." : ""}</p>
-    <div class="stack-btns">
-      <button type="button" class="btn big" data-action="use-shared" data-code="${esc(code)}">Use this household</button>
-      <a class="btn btn-quiet big" href="#/setup/1">Set up my own</a>
-    </div>
-    <details class="shared-list">
-      <summary>See what's on their list (${items.length} items)</summary>
-      <ul>${items.map((l) => `<li><strong>${esc(l.name)}</strong> <span>${esc(buyText(l))}</span></li>`).join("")}</ul>
-    </details>
   </section>`;
 }
 
@@ -1047,32 +1253,85 @@ function installHelp() {
 }
 
 function screenAbout() {
-  return `<section class="screen">
-    ${back(state.setupDone ? "#/home" : "#/setup/1")}
-    <h1 tabindex="-1">About and sources</h1>
-    <p class="lede">Ready is a planning tool, not official guidance. In an emergency, follow instructions from local officials.</p>
-    <h2 class="about-h">Where the numbers come from</h2>
-    <ul class="about-list">
-      <li>Water: one gallon per person per day, doubled in extreme heat. <a href="${SOURCES.ready.url}" target="_blank" rel="noopener">Ready.gov</a>, <a href="${SOURCES.redcross.url}" target="_blank" rel="noopener">Red Cross</a>.</li>
-      <li>Home kit up to 2 weeks, go-bag 3 days, 7 days of prescriptions. <a href="${SOURCES.redcross.url}" target="_blank" rel="noopener">Red Cross</a>.</li>
-      <li>Calories per person: inside the ranges in USDA's Dietary Guidelines. <a href="${SOURCES.usda.url}" target="_blank" rel="noopener">USDA calorie guide</a>.</li>
-      <li>Pets: at least 7 days of food and water. <a href="${SOURCES.aspca.url}" target="_blank" rel="noopener">ASPCA</a>. Daily pet water: a <a href="${SOURCES.pets.url}" target="_blank" rel="noopener">vet guideline</a>.</li>
-      <li>"What to do now" steps during alerts: Ready.gov's page for each hazard.</li>
-    </ul>
-    <p><strong>Estimates:</strong> the split between foods, diapers per day, batteries, masks, wipes, trash bags, hand warmers and electrolytes. No official source gives a number for these, so they're marked in your list. All prices are rough, and you can edit them.</p>
-    <p>Weather alerts come from the <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> and cover the US only. Place search uses <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener">Nominatim</a>, data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
-    <h2 class="about-h">Install it like an app</h2>
-    ${installHelp()}
-    <p>Once installed, Ready opens without a connection and shows the last weather alerts it saw, with the time it checked.</p>
-    <h2 class="about-h">Money and privacy</h2>
-    <p>${affiliateOn()
-      ? `Ready is free. Some list items have "Find on Amazon" links. If you buy through one, Ready earns a small commission at no extra cost to you. As an Amazon Associate I earn from qualifying purchases. What goes in your kit comes from the sources above, never from what pays.`
-      : `Ready is free. What goes in your kit comes from the sources above.`}</p>
-    <p>Your plan is saved on this device only. There are no accounts. Share links carry your household (how many people and pets, kit type, days), never your place.${isSet(GOATCOUNTER_CODE)
-      ? ` Ready counts anonymous visits and button taps with <a href="https://www.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>: no cookies and nothing that identifies you.`
-      : ` Ready doesn't track you.`}</p>
-    <p>Ready is an independent student project. It is not affiliated with FEMA, Ready.gov or the American Red Cross.</p>
+  return `<section class="screen about">
+    ${pageHead({ title: "About and sources", back: state.setupDone ? "#/more" : "#/setup/1" })}
+    <div class="card">
+      <p>Ready is a planning tool, not official guidance. In an emergency, follow instructions from local officials.</p>
+    </div>
+    <div class="card">
+      <h2>Where the numbers come from</h2>
+      <ul class="about-list">
+        <li>Water: one gallon per person per day, doubled in extreme heat. <a href="${SOURCES.ready.url}" target="_blank" rel="noopener">Ready.gov</a>, <a href="${SOURCES.redcross.url}" target="_blank" rel="noopener">Red Cross</a>.</li>
+        <li>Home kit up to 2 weeks, go-bag 3 days, 7 days of prescriptions. <a href="${SOURCES.redcross.url}" target="_blank" rel="noopener">Red Cross</a>.</li>
+        <li>Calories per person: inside the ranges in USDA's Dietary Guidelines. <a href="${SOURCES.usda.url}" target="_blank" rel="noopener">USDA calorie guide</a>.</li>
+        <li>Pets: at least 7 days of food and water. <a href="${SOURCES.aspca.url}" target="_blank" rel="noopener">ASPCA</a>. Daily pet water: a <a href="${SOURCES.pets.url}" target="_blank" rel="noopener">vet guideline</a>.</li>
+        <li>"What to do now" steps during alerts: Ready.gov's page for each hazard.</li>
+      </ul>
+      <p><strong>Estimates:</strong> the split between foods, diapers per day, batteries, masks, wipes, trash bags, hand warmers and electrolytes. No official source gives a number for these, so they're marked in your list. All prices are rough, and you can edit them.</p>
+      <p>Weather alerts come from the <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a> and cover the US only. Place search uses <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener">Nominatim</a>, data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.</p>
+    </div>
+    <div class="card">
+      <h2>Install it like an app</h2>
+      ${installHelp()}
+      <p>Once installed, Ready opens without a connection and shows the last weather alerts it saw, with the time it checked.</p>
+    </div>
+    <div class="card">
+      <h2>Money and privacy</h2>
+      <p>${affiliateOn()
+        ? `Ready is free. Some list items have "Find on Amazon" links. If you buy through one, Ready earns a small commission at no extra cost to you. As an Amazon Associate I earn from qualifying purchases. What goes in your kit comes from the sources above, never from what pays.`
+        : `Ready is free. What goes in your kit comes from the sources above.`}</p>
+      <p>Your plan is saved on this device only. There are no accounts. Share links carry your household (how many people and pets, kit type, days), never your place.${isSet(GOATCOUNTER_CODE)
+        ? ` Ready counts anonymous visits and button taps with <a href="https://www.goatcounter.com/" target="_blank" rel="noopener">GoatCounter</a>: no cookies and nothing that identifies you.`
+        : ` Ready doesn't track you.`}</p>
+      <p>Ready is an independent student project. It is not affiliated with FEMA, Ready.gov or the American Red Cross.</p>
+    </div>
   </section>`;
+}
+
+/* ---------- a kit someone shared ---------- */
+
+function screenShared(code) {
+  const shared = decodeShare(code);
+  if (!shared) {
+    return `<section class="screen solo">
+      ${pageHead({ title: "That kit link didn't work", sub: "It may have been cut off when it was copied. You can set up your own kit in about a minute." })}
+      <a class="btn big" href="#/setup/1">Set up my kit</a>
+    </section>`;
+  }
+  const v = withState(shared, () => {
+    const kit = computeKit();
+    return { kit, who: describeHousehold(), answer: headline(kit) };
+  });
+  const items = v.kit.lines.filter((l) => !l.reminder);
+  return `<section class="screen solo">
+    <div class="home-top"><span class="brand-mini">${brandMark()} Ready</span></div>
+    <h1 class="hello" tabindex="-1">A kit someone shared with you</h1>
+    <div class="answer-card">
+      <p class="answer-for">${shared.kit === "bag" ? "Go-bag" : "Home kit"}, ${daysLabel(v.kit.days)}, for ${esc(v.who)}</p>
+      <p class="answer">${v.answer}</p>
+    </div>
+    <p class="lede">Use their household as a starting point, or set up your own.${state.setupDone ? " Using theirs replaces your household. Your checkmarks and dates stay." : ""}</p>
+    <div class="stack-btns">
+      <button type="button" class="btn big" data-action="use-shared" data-code="${esc(code)}">Use this household</button>
+      <a class="btn big quiet" href="#/setup/1">Set up my own</a>
+    </div>
+    <details class="shared-list card">
+      <summary>See what's on their list (${items.length} items)</summary>
+      <ul>${items.map((l) => `<li><strong>${esc(l.name)}</strong> <span>${esc(buyText(l))}</span></li>`).join("")}</ul>
+    </details>
+  </section>`;
+}
+
+/* ---------- tab bar ---------- */
+
+function tabBar(active) {
+  const hot = liveAlerts().length > 0 && !!state.location;
+  const tabs = [["home", "Home", "home"], ["list", "My kit", "clipboard"], ["budget", "Budget", "wallet"], ["alerts", "Alerts", "bell"], ["more", "More", "grid"]];
+  return `<nav class="tabbar" aria-label="Main">${tabs.map(([r, label, ic]) => `
+    <a href="#/${r}" class="tab ${active === r ? "on" : ""}" ${active === r ? 'aria-current="page"' : ""}>
+      <span class="tab-ico">${icon(ic)}${r === "alerts" && hot ? '<span class="tab-dot" aria-hidden="true"></span>' : ""}</span>
+      <span class="tab-label">${label}${r === "alerts" && hot ? '<span class="sr-only">, active alerts</span>' : ""}</span>
+    </a>`).join("")}</nav>`;
 }
 
 /* ---------- the router + redraw ---------- */
@@ -1089,26 +1348,37 @@ function findByKey(key) {
   return [...app.querySelectorAll("[data-action],[data-have],[data-price],[data-upkeep]")].find((el) => JSON.stringify(el.dataset) === key) || null;
 }
 
+function startRoute() { return state.setupDone ? "home" : state.introSeen ? "setup/1" : "intro/1"; }
+
 function render() {
   const r = route();
-  if (!ROUTES.includes(r.name)) { go(state.setupDone ? "home" : "setup/1"); return; }
-  if (!state.setupDone && !["setup", "about", "kit"].includes(r.name)) { go("setup/1"); return; }
+  if (r.name === "plan") { go("budget"); return; } // old links
+  if (!ROUTES.includes(r.name)) { go(startRoute()); return; }
+  if (!state.setupDone && !["intro", "setup", "about", "kit", "place"].includes(r.name)) { go(startRoute()); return; }
 
   const keep = focusKey(document.activeElement);
   const kit = computeKit();
   const body = {
+    intro: () => screenIntro(r.n),
     setup: () => screenSetup(r.n),
     home: () => screenHome(kit),
     list: () => screenList(kit),
-    plan: () => screenPlan(kit),
+    cat: () => screenCat(kit, r.arg),
+    budget: () => screenBudget(kit),
+    alerts: () => screenAlerts(kit),
+    place: () => screenPlace(),
+    more: () => screenMore(),
     upkeep: () => screenUpkeep(),
     tune: () => screenTune(),
     about: () => screenAbout(),
     kit: () => screenShared(r.arg),
   }[r.name]();
+  if (route().name !== r.name || route().arg !== r.arg) return; // a screen redirected
 
-  app.innerHTML = (r.name === "setup" ? "" : alertBanner(r)) + body
-    + `<footer class="foot"><a href="#/about">About and sources</a></footer>`;
+  const tabs = !NO_TABS.includes(r.name) && state.setupDone;
+  app.innerHTML = body + (tabs ? tabBar(TAB_FOR[r.name]) : "");
+  document.body.classList.toggle("has-tabs", tabs);
+  document.body.dataset.screen = r.name;
   const f = findByKey(keep);
   if (f) {
     f.focus({ preventScroll: true });
@@ -1232,13 +1502,22 @@ async function installApp() {
   render();
 }
 
+// The copied list never carries affiliate links: Amazon doesn't allow them in texts or emails.
 function copyList(btn) {
   const kit = computeKit();
   const rows = kit.lines.filter((l) => !state.have[l.id]).map((l) => `- ${l.name}: ${(l.buy || `${l.packs} × ${l.unit}`)}${l.reminder ? "" : ` (${roundMoney(l.cost)})`}`);
   const text = `Ready kit shopping list\n${rows.join("\n")}\nTotal: ${roundMoney(kit.totals.cost)}`;
-  const done = () => { btn.textContent = "Copied"; setTimeout(() => { if (btn.isConnected) btn.textContent = "Copy shopping list"; }, 1500); };
+  const label = btn.innerHTML;
+  const done = () => { btn.textContent = "Copied"; setTimeout(() => { if (btn.isConnected) btn.innerHTML = label; }, 1500); };
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => window.prompt("Copy this:", text));
   else window.prompt("Copy this:", text);
+}
+
+function printChecklist() {
+  track("print");
+  const doPrint = () => { try { window.print(); } catch (e) { /* some embedded viewers block printing */ } };
+  if (route().name === "list") doPrint();
+  else { go("list"); setTimeout(doPrint, 300); }
 }
 
 const ACTIONS = {
@@ -1257,7 +1536,6 @@ const ACTIONS = {
     state.threats = state.threats.includes(k) ? state.threats.filter((t) => t !== k) : [...state.threats, k];
     render();
   },
-  cat(b) { state.openCats[b.dataset.cat] = !isOpen(b.dataset.cat); render(); },
   pay(b) { state.paychecks = Number(b.dataset.pay); render(); },
   checked(b) { state.upkeep[b.dataset.checked] = todayISO(); render(); },
   refresh() { refreshAlerts(); },
@@ -1265,21 +1543,18 @@ const ACTIONS = {
   copy(b) { track("copy-list"); copyList(b); },
   share() { shareKit(); },
   install() { installApp(); },
-  print() {
-    track("print");
-    // Open every category so the printout has the whole list. (The print stylesheet does this too.)
-    try { window.print(); } catch (e) { /* some embedded viewers block printing */ }
-  },
+  print() { printChecklist(); },
+  "reset-prices"() { state.prices = {}; render(); },
+  "intro-done"() { state.introSeen = true; saveState(); go("setup/1"); },
+  finish() { state.setupDone = true; state.introSeen = true; track("setup-done", state.kit); saveState(); go("home"); },
   "use-shared"(b) {
     const shared = decodeShare(b.dataset.code);
     if (!shared) return;
-    Object.assign(state, shared, { setupDone: true });
+    Object.assign(state, shared, { setupDone: true, introSeen: true });
     track("share", "used");
     saveState();
     go("home");
   },
-  "reset-prices"() { state.prices = {}; render(); },
-  finish() { state.setupDone = true; track("setup-done", state.kit); saveState(); go("home"); },
 };
 
 function bindEvents() {
@@ -1289,22 +1564,6 @@ function bindEvents() {
     const b = e.target.closest("[data-action]");
     if (b && ACTIONS[b.dataset.action]) ACTIONS[b.dataset.action](b);
   });
-
-  // "Skip to main content" for keyboard users: jump to the screen's heading.
-  const skip = $("skip");
-  if (skip) skip.addEventListener("click", (e) => {
-    e.preventDefault();
-    const h = app.querySelector("h1");
-    if (h) h.focus();
-  });
-
-  // Chrome and Android offer to install PWAs. Save the offer and show our own "Install app" button.
-  window.addEventListener("beforeinstallprompt", (e) => {
-    e.preventDefault();
-    installPrompt = e;
-    if (["home", "about"].includes(route().name)) render();
-  });
-  window.addEventListener("appinstalled", () => { installPrompt = null; track("install", "done"); });
 
   app.addEventListener("input", (e) => { if (e.target.id === "locInput") locDraft = e.target.value; });
 
@@ -1325,6 +1584,22 @@ function bindEvents() {
     else return;
     render();
   });
+
+  // "Skip to main content" for keyboard users: jump to the screen's heading.
+  const skip = $("skip");
+  if (skip) skip.addEventListener("click", (e) => {
+    e.preventDefault();
+    const h = app.querySelector("h1");
+    if (h) h.focus();
+  });
+
+  // Chrome and Android offer to install PWAs. Save the offer and show our own "Install app" button.
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    installPrompt = e;
+    if (["home", "about"].includes(route().name)) render();
+  });
+  window.addEventListener("appinstalled", () => { installPrompt = null; track("install", "done"); });
 
   window.addEventListener("online", refreshAlerts);
 }

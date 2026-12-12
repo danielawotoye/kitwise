@@ -58,7 +58,15 @@ const DEFAULT_DAYS = 3;                      // the first answer people see
 const EXTEND_DAYS = 14;                      // what "Make it 2 weeks" jumps to
 const DAY_OPTIONS = [3, 7, 14];              // choices on the Tune screen
 const DAY_LABELS = { 3: "3 days", 7: "1 week", 14: "2 weeks" };
-const PAYCHECK_OPTIONS = [1, 2, 3, 4, 6];    // buying-plan splits
+const PAYCHECK_OPTIONS = [1, 2, 3, 4, 6];    // buying-plan splits ("Even split")
+const SPARE_OPTIONS = [20, 40, 75, 150];     // quick picks for "I can spare $__ a paycheck"
+const DEFAULT_SPARE = 40;
+const PAY_EVERY = {                          // how often people get paid, in days (for "about N weeks")
+  weekly:   { label: "Weekly",        days: 7 },
+  biweekly: { label: "Every 2 weeks", days: 14 },
+  twice:    { label: "Twice a month", days: 365 / 24 },
+  monthly:  { label: "Monthly",       days: 365 / 12 },
+};
 const SETUP_STEPS = 4;
 const SEARCH_GAP_MS = 1100;                  // Nominatim: max 1 request per second
 
@@ -184,6 +192,9 @@ function defaultState() {
     prices: {},
     showMath: false,
     paychecks: 3,
+    planBy: "spare",                  // "spare" (I can spare $__ a paycheck) or "split" (even split)
+    spare: DEFAULT_SPARE,             // dollars per paycheck
+    payEvery: "biweekly",             // key of PAY_EVERY
     upkeep: {},
     introSeen: false,                 // has the person seen the 3 intro slides?
     setupDone: false,                 // has the person finished the 4 setup screens?
@@ -576,21 +587,65 @@ function buyText(l) {
   return l.per === 1 ? `Buy ${l.packs}` : `Buy ${l.packs} × ${l.unit}`;
 }
 
-// Spread purchases over paychecks: most urgent first, roughly even totals.
+// Spread purchases over paychecks, most urgent first. Two ways:
+//  - "split": cut the total into N roughly even trips.
+//  - "spare": you set aside the same amount every paycheck and buy each thing as soon as
+//    what you've saved covers it. Example, $40 a paycheck: water $27 -> paycheck 1 ($27 <= $40),
+//    radio $30 -> paycheck 2 ($57 <= $80), first aid $25 -> paycheck 3 ($82 > $80).
 function buildPlan(kit) {
-  const n = Math.max(1, state.paychecks);
   const items = kit.lines.filter((l) => !state.have[l.id] && !l.reminder)
     .sort((a, b) => a.priority - b.priority || b.cost - a.cost);
   const total = items.reduce((a, l) => a + l.cost, 0);
+  const plan = state.planBy === "split" ? splitPlan(items, total) : sparePlan(items, total);
+  markDone(plan, kit);
+  return plan;
+}
+
+function splitPlan(items, total) {
+  const n = Math.max(1, state.paychecks);
   const target = total / n;
-  const trips = Array.from({ length: n }, () => ({ items: [], total: 0 }));
+  const trips = Array.from({ length: n }, (_, i) => ({ items: [], total: 0, check: i + 1 }));
   let t = 0;
   items.forEach((it) => {
     if (t < n - 1 && trips[t].items.length && trips[t].total + it.cost > target * 1.1) t++;
     trips[t].items.push(it);
     trips[t].total += it.cost;
   });
-  return { trips: trips.filter((tr) => tr.items.length), total, target };
+  const used = trips.filter((tr) => tr.items.length);
+  return { trips: used, total, target, checks: used.length };
+}
+
+function sparePlan(items, total) {
+  const amt = Math.max(1, state.spare || DEFAULT_SPARE);
+  const trips = [];
+  let saved = 0;
+  items.forEach((it) => {
+    saved += it.cost;
+    const check = Math.max(1, Math.ceil(saved / amt - 1e-9)); // first paycheck where savings cover it
+    let tr = trips.at(-1);
+    if (!tr || tr.check !== check) { tr = { items: [], total: 0, check }; trips.push(tr); }
+    tr.items.push(it);
+    tr.total += it.cost;
+  });
+  return { trips, total, target: amt, checks: trips.length ? trips.at(-1).check : 0 };
+}
+
+// Tag each trip with the kit sections that are fully bought after it ("Done after this: Water & food").
+function markDone(plan, kit) {
+  plan.trips.forEach((tr) => { tr.done = []; });
+  activeSections(kit).forEach((sec) => {
+    let last = -1;
+    plan.trips.forEach((tr, i) => { if (tr.items.some((it) => it.cat === sec.cat)) last = i; });
+    if (last >= 0) plan.trips[last].done.push(sec.short);
+  });
+}
+
+// "about 6 weeks" / "about 3 months" for N paychecks.
+function planTime(checks) {
+  const days = checks * PAY_EVERY[state.payEvery || "biweekly"].days;
+  if (checks <= 1) return "this paycheck";
+  const weeks = Math.round(days / 7);
+  return weeks <= 10 ? `about ${weeks} weeks` : `about ${Math.round(days / (365 / 12))} months`;
 }
 
 /* ================= 5. SCREENS ================= */
@@ -970,7 +1025,7 @@ function screenHome(kit) {
     <div class="sec-head"><h2>Next steps</h2></div>
     <div class="cards2">
       <a class="mini-card" href="#/budget"><span class="mini-ico t-tools">${icon("wallet")}</span><strong>Spread the cost</strong>
-        <span>${plan.total > 0 ? `About ${roundMoney(plan.target)} a paycheck` : "Nothing left to buy"}</span></a>
+        <span>${plan.total > 0 ? (state.planBy === "split" ? `About ${roundMoney(plan.target)} a paycheck` : `${roundMoney(plan.target)} a paycheck, ${plan.checks <= 1 ? "one paycheck" : planTime(plan.checks)}`) : "Nothing left to buy"}</span></a>
       <a class="mini-card" href="#/upkeep"><span class="mini-ico t-family">${icon("calendar")}</span><strong>Keep it fresh</strong><span>${fresh}</span></a>
     </div>
     <div class="action-row">
@@ -1110,16 +1165,39 @@ function screenBudget(kit) {
     <div class="card">
       <h2>Spread it over paychecks</h2>
       <p class="hint">Don't have it all right now? The most urgent things come first: water, food and anything a live alert added.</p>
-      <div class="seg" role="group" aria-label="Number of paychecks">
+      <div class="seg plan-by" role="group" aria-label="How to plan">
+        <button type="button" data-action="plan-by" data-by="spare" aria-pressed="${state.planBy !== "split"}">What I can spare</button>
+        <button type="button" data-action="plan-by" data-by="split" aria-pressed="${state.planBy === "split"}">Even split</button>
+      </div>
+      ${state.planBy === "split" ? `
+      <p class="q-small" id="splitLbl">Split it over</p>
+      <div class="seg" role="group" aria-labelledby="splitLbl">
         ${PAYCHECK_OPTIONS.map((n) => `<button type="button" data-action="pay" data-pay="${n}" aria-pressed="${state.paychecks === n}">${n}</button>`).join("")}
       </div>
-      <p class="hint">${state.paychecks === 1 ? "One trip" : `${state.paychecks} paychecks`}, about ${roundMoney(plan.target)} each.</p>
+      <p class="hint">${state.paychecks === 1 ? "One trip" : `${state.paychecks} paychecks`}, about ${roundMoney(plan.target)} each.</p>` : `
+      <p class="q-small" id="spareLbl">I can spare each paycheck</p>
+      <div class="chips" role="group" aria-labelledby="spareLbl">
+        ${SPARE_OPTIONS.map((n) => `<button type="button" class="chip" data-action="spare" data-spare="${n}" aria-pressed="${state.spare === n}">$${n}</button>`).join("")}
+        <label class="price other-amt">Other $<input type="number" id="spareInput" min="1" step="1" inputmode="numeric" value="${SPARE_OPTIONS.includes(state.spare) ? "" : state.spare}" aria-label="Other amount per paycheck, in dollars"></label>
+      </div>
+      <p class="q-small" id="freqLbl">I get paid</p>
+      <div class="chips" role="group" aria-labelledby="freqLbl">
+        ${Object.entries(PAY_EVERY).map(([k, f]) => `<button type="button" class="chip" data-action="pay-every" data-every="${k}" aria-pressed="${state.payEvery === k}">${f.label}</button>`).join("")}
+      </div>
+      <p class="plan-sum"><strong>${plural(plan.checks, "paycheck")}</strong> at ${roundMoney(plan.target)} each: ${planTime(plan.checks)}.</p>`}
     </div>
-    ${plan.trips.map((tr, i) => `
+    ${plan.trips.map((tr, i) => {
+      const prev = i ? plan.trips[i - 1].check : 0;
+      const saving = state.planBy !== "split" && tr.check - prev > 1;
+      return `
       <div class="trip">
-        <div class="trip-head"><h2>${plan.trips.length === 1 ? "One trip" : `Paycheck ${i + 1}`}</h2><span class="trip-total">${roundMoney(tr.total)}</span></div>
+        <div class="trip-head"><h2>${plan.trips.length === 1 && state.planBy === "split" ? "One trip" : `Paycheck ${tr.check}`}</h2><span class="trip-total">${roundMoney(tr.total)}</span></div>
+        ${saving ? `<p class="hint">Save ${roundMoney(plan.target)} from paychecks ${prev + 1} to ${tr.check}, then buy.</p>`
+          : state.planBy !== "split" && Math.round(tr.total) > plan.target ? `<p class="hint">Uses ${roundMoney(tr.total - plan.target)} left over from earlier paychecks.</p>` : ""}
         <ul>${tr.items.map((it) => `<li><span>${esc(it.name)}</span><span class="muted">${esc(it.buy || `${it.packs} × ${it.unit}`)}, ${roundMoney(it.cost)}</span></li>`).join("")}</ul>
-      </div>`).join("")}` : ""}
+        ${tr.done.length ? `<p class="trip-done">${icon("check")}<span>Done after this: ${esc(tr.done.join(", "))}</span></p>` : ""}
+      </div>`;
+    }).join("")}` : ""}
   </section>`;
 }
 
@@ -1538,6 +1616,9 @@ const ACTIONS = {
     render();
   },
   pay(b) { state.paychecks = Number(b.dataset.pay); render(); },
+  "plan-by"(b) { state.planBy = b.dataset.by; track("plan-by", state.planBy); render(); },
+  spare(b) { state.spare = Number(b.dataset.spare); render(); },
+  "pay-every"(b) { state.payEvery = b.dataset.every; render(); },
   checked(b) { state.upkeep[b.dataset.checked] = todayISO(); render(); },
   refresh() { refreshAlerts(); },
   geo() { useGps(); },
@@ -1582,6 +1663,11 @@ function bindEvents() {
       const v = parseFloat(t.value);
       if (!isNaN(v) && v >= 0) state.prices[t.dataset.price] = v;
     } else if (t.dataset.upkeep) state.upkeep[t.dataset.upkeep] = t.value;
+    else if (t.id === "spareInput") {
+      const v = Math.round(parseFloat(t.value));
+      if (!(v >= 1)) return;
+      state.spare = v;
+    }
     else return;
     render();
   });

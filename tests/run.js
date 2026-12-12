@@ -240,6 +240,29 @@ async function axeCheck(page, label) {
       await page.click(".tabbar a:has-text('Budget')"); await page.waitForTimeout(150);
       ok(`[${scheme}] budget donut has a slice per section`, (await page.locator(".donut circle[class^='seg-']").count()) === 4);
       ok(`[${scheme}] budget total matches answer`, (await page.locator(".donut-num").textContent()) === "$302");
+      // "What I can spare" is the default: $40 every 2 weeks.
+      const sum = async () => (await txt(page, ".plan-sum"));
+      ok(`[${scheme}] spare mode is default`, (await page.getAttribute("button[data-by='spare']", "aria-pressed")) === "true");
+      ok(`[${scheme}] $40 a paycheck -> 8 paychecks, ~4 months`, (await sum()) === "8 paychecks at $40 each: about 4 months.", await sum());
+      const tripsOk = await page.evaluate(() => { // every trip is affordable: money spent so far <= paycheck number x $/paycheck
+        let spent = 0, good = true;
+        document.querySelectorAll(".trip").forEach((t) => {
+          spent += Number(t.querySelector(".trip-total").textContent.replace(/[$,]/g, ""));
+          const n = Number(t.querySelector("h2").textContent.replace(/\D/g, ""));
+          if (spent > n * 40 + 2) good = false; // +2: trip totals are rounded
+        });
+        return good;
+      });
+      ok(`[${scheme}] no trip costs more than what's been saved`, tripsOk);
+      ok(`[${scheme}] a trip says which section is done`, (await page.locator(".trip-done").count()) >= 1);
+      await page.click("button[data-spare='75']"); await page.click("button[data-every='weekly']");
+      ok(`[${scheme}] $75 weekly -> 5 paychecks, ~5 weeks`, (await sum()) === "5 paychecks at $75 each: about 5 weeks.", await sum());
+      await page.fill("#spareInput", "100"); await page.press("#spareInput", "Enter"); await page.locator("#spareInput").blur(); await page.waitForTimeout(100);
+      ok(`[${scheme}] custom $100 -> 4 paychecks`, (await sum()).startsWith("4 paychecks at $100"), await sum());
+      await page.screenshot({ path: `${SHOTS}/${scheme}-4a-budget-spare.png`, fullPage: true });
+      ok(`[${scheme}] spare mode contrast`, (await page.evaluate(CONTRAST_SCAN)).length === 0, (await page.evaluate(CONTRAST_SCAN)).join(" | "));
+      await axeCheck(page, `[${scheme}] budget spare`);
+      await page.click("button[data-by='split']");
       await page.click("button[data-pay='2']");
       ok(`[${scheme}] plan splits in 2`, (await page.locator(".trip").count()) === 2);
       await page.screenshot({ path: `${SHOTS}/${scheme}-4b-budget.png`, fullPage: true });
@@ -422,7 +445,7 @@ async function axeCheck(page, label) {
     await page.reload();
     await page.waitForSelector(".banner");
     await page.waitForTimeout(400);
-    ok("service worker cache is ready-v6", (await page.evaluate(async () => (await caches.keys()).join(","))) === "ready-v6");
+    ok("service worker cache is ready-v7", (await page.evaluate(async () => (await caches.keys()).join(","))) === "ready-v7");
     await ctx.setOffline(true);
     await page.reload();
     await page.waitForSelector(".answer", { timeout: 8000 });

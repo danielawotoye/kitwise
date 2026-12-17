@@ -184,7 +184,7 @@ async function axeCheck(page, label) {
       await page.click("button[data-action=share]");
       await page.waitForSelector(".share-note");
       const clip = await page.evaluate(() => navigator.clipboard.readText());
-      ok(`[${scheme}] share copies a kit link`, /^https:\/\/danielawotoye\.github\.io\/ready\/#\/kit\/[A-Za-z0-9_-]+$/.test(clip), clip);
+      ok(`[${scheme}] share copies a kit link`, /^https:\/\/danielawotoye\.github\.io\/kitwise\/#\/kit\/[A-Za-z0-9_-]+$/.test(clip), clip);
       ok(`[${scheme}] share note shown`, (await txt(page, ".share-note")).includes("Link copied"));
       ok(`[${scheme}] share link has no place in it`, !Buffer.from(clip.split("/kit/")[1].replace(/-/g, "+").replace(/_/g, "/"), "base64").toString().includes("Washington"));
 
@@ -426,8 +426,8 @@ async function axeCheck(page, label) {
       canon: document.querySelector("link[rel=canonical]")?.href,
       ld: JSON.parse(document.querySelector("script[type='application/ld+json']").textContent)["@type"],
     }));
-    ok("SEO: description, canonical, structured data", meta.desc && meta.canon === "https://danielawotoye.github.io/ready/" && meta.ld === "WebApplication");
-    ok("SEO: social preview tags", meta.ogImg === "https://danielawotoye.github.io/ready/og-image.png" && meta.tw === "summary_large_image");
+    ok("SEO: description, canonical, structured data", meta.desc && meta.canon === "https://danielawotoye.github.io/kitwise/" && meta.ld === "WebApplication");
+    ok("SEO: social preview tags", meta.ogImg === "https://danielawotoye.github.io/kitwise/og-image.png" && meta.tw === "summary_large_image");
     const img = await page.request.get(BASE + "og-image.png");
     ok("preview image is served", img.ok() && (await img.body()).length > 10000);
     ok("sitemap is served", (await page.request.get(BASE + "sitemap.xml")).ok());

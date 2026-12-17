@@ -15,13 +15,13 @@
 /* ================= 0. MONEY + SITE ================= */
 
 // Anything that still starts with "YOUR" counts as not set yet.
-// Amazon Associates tracking ID, like "readykit-20". Not set: shop links still work, just earn nothing,
+// Amazon Associates tracking ID, like "kitwise-20". Not set: shop links still work, just earn nothing,
 // and the commission sentence stays hidden.
 const AMAZON_TAG = "YOURTAG-20";
-// GoatCounter site code (free, no cookies). "readykit" sends counts to https://readykit.goatcounter.com
+// GoatCounter site code (free, no cookies). "kitwise" sends counts to https://kitwise.goatcounter.com
 const GOATCOUNTER_CODE = "danielawo";  // dashboard: https://danielawo.goatcounter.com
 // The live address, used in share links and the printed checklist.
-const SITE_URL = "https://danielawotoye.github.io/ready/";
+const SITE_URL = "https://danielawotoye.github.io/kitwise/";
 
 // What to search Amazon for, per item (keyed by the item's price key). Generic words, no brands.
 // Items left out on purpose: medicine, baby formula and pet food (people should buy what they

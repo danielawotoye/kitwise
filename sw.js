@@ -5,13 +5,13 @@
    Weather alerts, place search, Amazon and analytics always go straight to the network;
    the app saves the last alerts itself and labels them with the time they were checked. */
 
-const CACHE = "ready-v8"; // bump this (ready-v9, ...) every deploy, along with ?v= in index.html
+const CACHE = "kitwise-v9"; // bump this (kitwise-v10, ...) every deploy, along with ?v= in index.html
 
 const CORE = [
   "./",
   "./index.html",
-  "./style.css?v=8",
-  "./app.js?v=8",
+  "./style.css?v=9",
+  "./app.js?v=9",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",

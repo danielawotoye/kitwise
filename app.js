@@ -19,7 +19,7 @@
 // and the commission sentence stays hidden.
 const AMAZON_TAG = "YOURTAG-20";
 // GoatCounter site code (free, no cookies). "readykit" sends counts to https://readykit.goatcounter.com
-const GOATCOUNTER_CODE = "YOURCODE";
+const GOATCOUNTER_CODE = "danielawo";  // dashboard: https://danielawo.goatcounter.com
 // The live address, used in share links and the printed checklist.
 const SITE_URL = "https://danielawotoye.github.io/ready/";
 
@@ -272,6 +272,21 @@ function track(name, detail) {
     if (window.goatcounter && window.goatcounter.count) {
       window.goatcounter.count({ path: `event/${name}${detail ? "/" + detail : ""}`, title: name, event: true });
     }
+  } catch (e) { /* counting must never break the app */ }
+}
+// Screen views. FOR: seeing which screens people open (Budget? Alerts?). Hash routes don't
+// reload the page, so GoatCounter can't see them on its own. Sends only the screen name
+// (never a share code), once per change. Example: opening Budget sends "/screen/budget".
+let lastScreen = "";
+function trackScreen(r) {
+  const key = r.name === "cat" ? `cat/${r.arg}` : r.name;
+  if (key === lastScreen) return;
+  lastScreen = key;
+  readyEvents.push({ name: "screen", detail: key, at: Date.now() });
+  if (readyEvents.length > 50) readyEvents.shift();
+  if (!isSet(GOATCOUNTER_CODE)) return;
+  try {
+    if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: `/screen/${key}`, title: key });
   } catch (e) { /* counting must never break the app */ }
 }
 function loadAnalytics() {
@@ -1435,6 +1450,7 @@ function render() {
   if (!ROUTES.includes(r.name)) { go(startRoute()); return; }
   if (!state.setupDone && !["intro", "setup", "about", "kit", "place"].includes(r.name)) { go(startRoute()); return; }
 
+  trackScreen(r);
   const keep = focusKey(document.activeElement);
   const kit = computeKit();
   const body = {

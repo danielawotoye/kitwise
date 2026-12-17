@@ -40,8 +40,8 @@ Anything still starting with `YOUR` counts as "not set". While the tag isn't set
 ## Deploying an update
 
 1. Bump the version in **two** places so phones don't mix old and new files:
-   - `index.html`: `style.css?v=7` and `app.js?v=7` → `?v=8`
-   - `sw.js`: `const CACHE = "ready-v7"` → `"ready-v8"`, and the two `?v=` entries in `CORE`
+   - `index.html`: `style.css?v=8` and `app.js?v=8` → `?v=9`
+   - `sw.js`: `const CACHE = "ready-v8"` → `"ready-v9"`, and the two `?v=` entries in `CORE`
 2. Commit to `main`. GitHub Pages rebuilds in about a minute.
 3. If a phone shows a blank page or the old look: hard refresh, or clear the site's data once.
 

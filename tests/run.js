@@ -240,6 +240,7 @@ async function axeCheck(page, label) {
       await page.click(".tabbar a:has-text('Budget')"); await page.waitForTimeout(150);
       ok(`[${scheme}] budget donut has a slice per section`, (await page.locator(".donut circle[class^='seg-']").count()) === 4);
       ok(`[${scheme}] budget total matches answer`, (await page.locator(".donut-num").textContent()) === "$302");
+      ok(`[${scheme}] budget screen view counted (name only)`, await page.evaluate(() => (window.__gc || []).some((o) => o.path === "/screen/budget")));
       // "What I can spare" is the default: $40 every 2 weeks.
       const sum = async () => (await txt(page, ".plan-sum"));
       ok(`[${scheme}] spare mode is default`, (await page.getAttribute("button[data-by='spare']", "aria-pressed")) === "true");
@@ -286,7 +287,7 @@ async function axeCheck(page, label) {
       await axeCheck(page, `[${scheme}] tune`);
       await page.goto(BASE + "#/about");
       const about = await txt(page, ".screen");
-      ok(`[${scheme}] about: no commission claim before sign-up`, !about.includes("As an Amazon Associate") && about.includes("doesn't track you"));
+      ok(`[${scheme}] about: no commission claim before sign-up`, !about.includes("As an Amazon Associate") && about.includes("anonymous visits") && about.includes("no cookies"));
       ok(`[${scheme}] about: not affiliated with FEMA/Ready.gov`, about.includes("not affiliated with FEMA, Ready.gov"));
       ok(`[${scheme}] about: install help`, about.includes("Add to Home"));
       ok(`[${scheme}] about contrast`, (await page.evaluate(CONTRAST_SCAN)).length === 0);
@@ -445,7 +446,7 @@ async function axeCheck(page, label) {
     await page.reload();
     await page.waitForSelector(".banner");
     await page.waitForTimeout(400);
-    ok("service worker cache is ready-v7", (await page.evaluate(async () => (await caches.keys()).join(","))) === "ready-v7");
+    ok("service worker cache is ready-v8", (await page.evaluate(async () => (await caches.keys()).join(","))) === "ready-v8");
     await ctx.setOffline(true);
     await page.reload();
     await page.waitForSelector(".answer", { timeout: 8000 });

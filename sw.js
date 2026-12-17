@@ -5,13 +5,13 @@
    Weather alerts, place search, Amazon and analytics always go straight to the network;
    the app saves the last alerts itself and labels them with the time they were checked. */
 
-const CACHE = "ready-v7"; // bump this (ready-v8, ...) every deploy, along with ?v= in index.html
+const CACHE = "ready-v8"; // bump this (ready-v9, ...) every deploy, along with ?v= in index.html
 
 const CORE = [
   "./",
   "./index.html",
-  "./style.css?v=7",
-  "./app.js?v=7",
+  "./style.css?v=8",
+  "./app.js?v=8",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
